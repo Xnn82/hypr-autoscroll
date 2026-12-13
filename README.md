@@ -1,5 +1,7 @@
 # hypr-autoscroll
 
+![hypr-autoscroll screenshot]([image-url](https://github.com/Xnn82/hypr-autoscroll/blob/main/hypr-autoscroll%20screenshot-2026-12-13.png))
+
 Windows-style middle-click autoscrolling for Hyprland.
 
 This is a fork of [estebanhiram/hypr-autoscroll](https://github.com/estebanhiram/hypr-autoscroll)
@@ -24,13 +26,12 @@ https://donate.stripe.com/aFa6oIgw87pIbtk7FVe3e03
 
 ## Features
 
-- Smooth vertical and horizontal autoscrolling
-- Configurable sensitivity, acceleration, startup default and theme-colored icon
-- Fixed scroll target while the pointer moves
-- Native `all-scroll` cursor while scrolling
-- Shortcut-controlled middle-button mode
 - Native Omarchy Quattro bar widget with an on/off switch, sensitivity and
   acceleration sliders, a startup-mode choice and theme-colored icon
+- Smooth vertical and horizontal autoscrolling
+- Fixed scroll target while the pointer moves
+- Native `all-scroll` cursor while scrolling
+- Shortcut-controlled middle-button mode 
 - Normal middle-button behavior when the mode is disabled
 - Automatic exit on another click or physical wheel input
 - Pointer-constrained applications such as games are ignored
