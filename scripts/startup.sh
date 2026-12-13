@@ -10,7 +10,69 @@ set -uo pipefail
 
 readonly PLUGIN_NAME="hypr-autoscroll"
 readonly SENSITIVITY="${1:-}"
+readonly CONFIG_ROOT="${HOME}/.config/hypr"
+readonly TUNING_FILE="${CONFIG_ROOT}/autoscroll-tuning"
+readonly SENSITIVITY_FILE="${CONFIG_ROOT}/autoscroll-sensitivity"
+readonly STATE_DIR="${XDG_STATE_HOME:-${HOME}/.local/state}/hypr-autoscroll"
+readonly LAST_MODE_FILE="${STATE_DIR}/last-mode"
 readonly REBUILD_COMMAND="hyprpm update && hyprpm reload"
+
+read_setting() {
+    local file="$1" key="$2" fallback="$3" value=""
+    if [[ -r "$file" ]]; then
+        value="$(awk -F= -v key="$key" '
+            /^[[:space:]]*#/ { next }
+            {
+                name = $1
+                gsub(/[[:space:]]/, "", name)
+                if (name == key) {
+                    value = $2
+                    gsub(/[[:space:]]/, "", value)
+                    print value
+                    exit
+                }
+            }
+        ' "$file")"
+    fi
+    printf '%s\n' "${value:-$fallback}"
+}
+
+saved_sensitivity() {
+    [[ -r "$SENSITIVITY_FILE" ]] || return 0
+    awk '/^[0-9]+([.][0-9]+)?$/ { print; exit }' "$SENSITIVITY_FILE"
+}
+
+saved_mode() {
+    local mode=""
+    [[ -r "$LAST_MODE_FILE" ]] && mode="$(head -n 1 "$LAST_MODE_FILE" 2>/dev/null || true)"
+    case "$mode" in
+        on | off) printf '%s\n' "$mode" ;;
+        *) printf 'off\n' ;;
+    esac
+}
+
+startup_mode() {
+    case "$(read_setting "$TUNING_FILE" startup last)" in
+        always-on) printf 'on\n' ;;
+        always-off) printf 'off\n' ;;
+        *) saved_mode ;;
+    esac
+}
+
+# The managed Hyprland config reads the same file at login. Re-apply the
+# values anyway so tuning survives even when the installed config template
+# predates it. Older plugins reject these commands; that is harmless.
+apply_tuning() {
+    local dead_zone acceleration
+    dead_zone="$(read_setting "$TUNING_FILE" dead_zone "")"
+    acceleration="$(read_setting "$TUNING_FILE" acceleration "")"
+    if [[ -n "$dead_zone" ]]; then
+        hyprctl "$PLUGIN_NAME" dead-zone "$dead_zone" >/dev/null 2>&1 || true
+    fi
+    if [[ -n "$acceleration" ]]; then
+        hyprctl "$PLUGIN_NAME" acceleration "$acceleration" >/dev/null 2>&1 || true
+    fi
+}
 
 # Open a terminal that runs the fix, where sudo can ask for a password.
 run_in_terminal() {
@@ -51,9 +113,12 @@ fi
 reload_output="$(hyprpm reload 2>&1)"
 
 if plugin_loaded; then
-    hyprctl "$PLUGIN_NAME" off >/dev/null
-    if [[ -n "$SENSITIVITY" ]]; then
-        hyprctl "$PLUGIN_NAME" sensitivity "$SENSITIVITY" >/dev/null
+    hyprctl "$PLUGIN_NAME" "$(startup_mode)" >/dev/null
+    apply_tuning
+
+    sensitivity="${SENSITIVITY:-$(saved_sensitivity)}"
+    if [[ -n "$sensitivity" ]]; then
+        hyprctl "$PLUGIN_NAME" sensitivity "$sensitivity" >/dev/null
     fi
     exit 0
 fi

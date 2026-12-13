@@ -34,6 +34,29 @@ int main() {
     const auto infiniteSensitivity = Autoscroll::parseControlRequest("hypr-autoscroll sensitivity inf");
     assert(infiniteSensitivity.action == Autoscroll::ControlAction::Invalid);
 
+    const auto deadZoneRequest = Autoscroll::parseControlRequest("hypr-autoscroll dead-zone 42.5");
+    assert(deadZoneRequest.action == Autoscroll::ControlAction::SetDeadZone);
+    assert(near(deadZoneRequest.deadZone, 42.5));
+
+    const auto deadZoneTooHigh = Autoscroll::parseControlRequest("hypr-autoscroll dead-zone 201");
+    assert(deadZoneTooHigh.action == Autoscroll::ControlAction::Invalid);
+
+    const auto accelerationRequest = Autoscroll::parseControlRequest("hypr-autoscroll acceleration 2.5");
+    assert(accelerationRequest.action == Autoscroll::ControlAction::SetAcceleration);
+    assert(near(accelerationRequest.acceleration, 2.5));
+
+    const auto accelerationTooLow = Autoscroll::parseControlRequest("hypr-autoscroll acceleration 0.05");
+    assert(accelerationTooLow.action == Autoscroll::ControlAction::Invalid);
+
+    const auto accelerationTooHigh = Autoscroll::parseControlRequest("hypr-autoscroll acceleration 8.5");
+    assert(accelerationTooHigh.action == Autoscroll::ControlAction::Invalid);
+
+    const auto missingDeadZone = Autoscroll::parseControlRequest("hypr-autoscroll dead-zone");
+    assert(missingDeadZone.action == Autoscroll::ControlAction::Invalid);
+
+    const auto extraAcceleration = Autoscroll::parseControlRequest("hypr-autoscroll acceleration 1 2");
+    assert(extraAcceleration.action == Autoscroll::ControlAction::Invalid);
+
     const auto unrelatedButton = Autoscroll::decideSwallowedButtonEvent(false, false, false, false);
     assert(!unrelatedButton.cancelEvent);
     assert(!unrelatedButton.clearButton);

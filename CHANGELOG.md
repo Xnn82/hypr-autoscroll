@@ -1,5 +1,47 @@
 # Changelog
 
+## 0.6.0 — 2026-12-12
+
+### Added
+
+- **Acceleration slider and a 0.5–6× sensitivity range in the bar widget.**
+  The popup exposes acceleration from `0.1` to `3` (the engine still accepts
+  up to `8` through `hyprctl`) alongside sensitivity, and reads their accepted
+  ranges from the running plugin. Acceleration is saved to
+  `~/.config/hypr/autoscroll-tuning` and sensitivity to
+  `~/.config/hypr/autoscroll-sensitivity`. Dead zone remains available through
+  `hyprctl hypr-autoscroll dead-zone` and the tuning file.
+- **Optional theme-colored icon.** Turn **Theme-colored icon** on to use the
+  bar foreground when autoscroll is active, or off to use the theme accent.
+  It is on by default and remembered across restarts.
+- **Startup Default choice.** Pick **On**, **Off**, or **Last** to decide
+  whether middle-button mode is enabled at login, disabled, or restored from
+  the last session. The toggle shortcut and the bar widget record the mode as
+  it changes.
+- **Settings survive reinstall.** Running `setup-omarchy.sh` again keeps the
+  existing shortcut, sensitivity, tuning, startup choice, and icon preference.
+  Pass `--fresh-settings` to move them aside as `*.old` and start over.
+- `hyprctl hypr-autoscroll dead-zone <value>` and
+  `hyprctl hypr-autoscroll acceleration <value>`; the JSON status now reports
+  the live values and their limits.
+
+### Changed
+
+- The acceleration option now accepts `0.1`–`8.0` instead of `0.5`–`3.0`.
+- The generated shortcut and startup hook keep the last middle-button mode in
+  sync, so the **Last** startup choice is accurate.
+
+### Credits
+
+- This release is a fork of
+  [estebanhiram/hypr-autoscroll](https://github.com/estebanhiram/hypr-autoscroll).
+  Thank you to Esteban for the original plugin, autoscroll engine, and Omarchy
+  integration.
+- The tuning panel, startup controls, settings persistence, tests, and
+  documentation were added by **Big Pickle**, an AI coding agent running in
+  [OpenCode](https://opencode.ai), working with
+  [Xnn (@Xnn82)](https://github.com/Xnn82).
+
 ## 0.5.0 — 2026-12-04
 
 ### Fixed

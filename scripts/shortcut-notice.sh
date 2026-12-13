@@ -11,7 +11,7 @@ readonly MODULE_CONFIG="${HOME}/.config/hypr/autoscroll.lua"
 readonly STATE_DIR="${XDG_STATE_HOME:-${HOME}/.local/state}/hypr-autoscroll"
 readonly MARKER="${STATE_DIR}/shortcut-notice-shown"
 readonly PREVIOUS_DEFAULT_SHORTCUT="SUPER + A"
-readonly SETUP_SCRIPT="${HOME}/.config/omarchy/plugins/io.github.estebanhiram.hypr-autoscroll/scripts/setup-omarchy.sh"
+readonly SETUP_SCRIPT="${HOME}/.config/omarchy/plugins/io.github.xnn82.hypr-autoscroll/scripts/setup-omarchy.sh"
 
 [[ -f "$MODULE_CONFIG" && ! -e "$MARKER" ]] || exit 0
 grep -Fq "Managed by hypr-autoscroll" "$MODULE_CONFIG" || exit 0

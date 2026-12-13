@@ -30,6 +30,7 @@ test: $(TEST)
 	./$(TEST)
 	node tests/test_widget_model.js
 	bash tests/test_set_sensitivity.sh
+	bash tests/test_set_tuning.sh
 	bash tests/test_setup_omarchy.sh
 	bash tests/test_shortcut_notice.sh
 	bash tests/test_startup.sh

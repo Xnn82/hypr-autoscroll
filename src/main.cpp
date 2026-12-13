@@ -79,6 +79,8 @@ namespace {
         bool                    middleModeConfigLoaded = false;
         bool                    lastConfiguredMode     = false;
         double                  runtimeSensitivity     = Autoscroll::DEFAULT_SENSITIVITY;
+        double                  runtimeDeadZone        = Autoscroll::DEFAULT_DEAD_ZONE;
+        double                  runtimeAcceleration    = Autoscroll::DEFAULT_ACCELERATION;
         std::optional<uint32_t> swallowedButton;
         bool                    sentHorizontal = false;
         bool                    sentVertical   = false;
@@ -185,9 +187,9 @@ namespace {
 
     Autoscroll::ScrollCurve currentCurve() {
         return {
-            .deadZone     = config.deadZone->value(),
+            .deadZone     = state.runtimeDeadZone,
             .sensitivity  = state.runtimeSensitivity,
-            .acceleration = config.acceleration->value(),
+            .acceleration = state.runtimeAcceleration,
             .maxSpeed     = config.maxSpeed->value(),
         };
     }
@@ -314,17 +316,29 @@ namespace {
         return {.success = false, .error = "expected one of: toggle, on, off, status"};
     }
 
+    std::string controlLimits() {
+        return std::format(
+            R"({{"sensitivity":[{:.1f},{:.1f}],"deadZone":[{:.1f},{:.1f}],"acceleration":[{:.1f},{:.1f}]}})",
+            Autoscroll::MINIMUM_CONTROL_SENSITIVITY, Autoscroll::MAXIMUM_CONTROL_SENSITIVITY,
+            Autoscroll::MINIMUM_CONTROL_DEAD_ZONE, Autoscroll::MAXIMUM_CONTROL_DEAD_ZONE,
+            Autoscroll::MINIMUM_CONTROL_ACCELERATION, Autoscroll::MAXIMUM_CONTROL_ACCELERATION);
+    }
+
     std::string controlStatus(const HyprCtlFormat format) {
         if (format == HYPRCTL_FORMAT_JSON) {
             return std::format(
-                R"({{"available":true,"enabled":{},"middleModeEnabled":{},"active":{},"sensitivity":{:.3f}}})",
+                R"({{"available":true,"enabled":{},"middleModeEnabled":{},"active":{},"sensitivity":{:.3f},"deadZone":{:.3f},"acceleration":{:.3f},"limits":{}}})",
                 config.enabled->value() ? "true" : "false", state.middleModeEnabled ? "true" : "false",
-                state.active ? "true" : "false", state.runtimeSensitivity);
+                state.active ? "true" : "false", state.runtimeSensitivity, state.runtimeDeadZone,
+                state.runtimeAcceleration, controlLimits());
         }
 
-        return std::format("enabled: {}\nmiddle mode: {}\nautoscroll active: {}\nsensitivity: {:.3f}\n",
-                           config.enabled->value() ? "yes" : "no", state.middleModeEnabled ? "on" : "off",
-                           state.active ? "yes" : "no", state.runtimeSensitivity);
+        return std::format(
+            "enabled: {}\nmiddle mode: {}\nautoscroll active: {}\nsensitivity: {:.3f}\ndead zone: {:.3f}\n"
+            "acceleration: {:.3f}\n",
+            config.enabled->value() ? "yes" : "no", state.middleModeEnabled ? "on" : "off",
+            state.active ? "yes" : "no", state.runtimeSensitivity, state.runtimeDeadZone,
+            state.runtimeAcceleration);
     }
 
     std::string controlError(const HyprCtlFormat format, const std::string& error) {
@@ -342,6 +356,8 @@ namespace {
             case Autoscroll::ControlAction::Enable: setMiddleMode(true, true); break;
             case Autoscroll::ControlAction::Disable: setMiddleMode(false, true); break;
             case Autoscroll::ControlAction::SetSensitivity: state.runtimeSensitivity = control.sensitivity; break;
+            case Autoscroll::ControlAction::SetDeadZone: state.runtimeDeadZone = control.deadZone; break;
+            case Autoscroll::ControlAction::SetAcceleration: state.runtimeAcceleration = control.acceleration; break;
             case Autoscroll::ControlAction::Invalid: return controlError(format, control.error);
         }
 
@@ -397,7 +413,8 @@ namespace {
         config.deadZone = makeShared<Config::Values::CFloatValue>(
             "plugin:hypr_autoscroll:dead_zone", "Pointer distance that produces no scrolling",
             static_cast<float>(Autoscroll::DEFAULT_DEAD_ZONE),
-            Config::Values::SFloatValueOptions{.min = 0.0F, .max = 200.0F});
+            Config::Values::SFloatValueOptions{.min = static_cast<float>(Autoscroll::MINIMUM_CONTROL_DEAD_ZONE),
+                                                .max = static_cast<float>(Autoscroll::MAXIMUM_CONTROL_DEAD_ZONE)});
         config.sensitivity = makeShared<Config::Values::CFloatValue>(
             "plugin:hypr_autoscroll:sensitivity", "Autoscroll velocity multiplier",
             static_cast<float>(Autoscroll::DEFAULT_SENSITIVITY),
@@ -405,7 +422,8 @@ namespace {
         config.acceleration = makeShared<Config::Values::CFloatValue>(
             "plugin:hypr_autoscroll:acceleration", "Exponent applied to distance outside the dead zone",
             static_cast<float>(Autoscroll::DEFAULT_ACCELERATION),
-            Config::Values::SFloatValueOptions{.min = 0.5F, .max = 3.0F});
+            Config::Values::SFloatValueOptions{.min = static_cast<float>(Autoscroll::MINIMUM_CONTROL_ACCELERATION),
+                                                .max = static_cast<float>(Autoscroll::MAXIMUM_CONTROL_ACCELERATION)});
         config.maxSpeed = makeShared<Config::Values::CFloatValue>(
             "plugin:hypr_autoscroll:max_speed", "Maximum scroll velocity in axis units per second",
             static_cast<float>(Autoscroll::DEFAULT_MAX_SPEED),
@@ -498,7 +516,9 @@ namespace {
             if (state.active && !config.enabled->value())
                 deactivate(true);
 
-            state.runtimeSensitivity = config.sensitivity->value();
+            state.runtimeSensitivity  = config.sensitivity->value();
+            state.runtimeDeadZone     = config.deadZone->value();
+            state.runtimeAcceleration = config.acceleration->value();
 
             const bool configuredMode = config.directActivation->value();
             if (!state.middleModeConfigLoaded || configuredMode != state.lastConfiguredMode) {
@@ -559,7 +579,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     registerListeners();
     HyprlandAPI::reloadConfig();
 
-    return {PLUGIN_NAME, "Windows-style middle-click autoscrolling", "hypr-autoscroll contributors", "0.5.0"};
+    return {PLUGIN_NAME, "Windows-style middle-click autoscrolling", "hypr-autoscroll contributors", "0.6.0"};
 }
 
 APICALL EXPORT void PLUGIN_EXIT() {

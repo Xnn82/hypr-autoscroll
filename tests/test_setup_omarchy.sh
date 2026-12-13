@@ -117,7 +117,7 @@ case "${1:-}" in
                     else
                         enabled=false
                     fi
-                    printf '[{"id":"io.github.estebanhiram.hypr-autoscroll","enabled":%s,"firstParty":false}]\n' "$enabled"
+                    printf '[{"id":"io.github.xnn82.hypr-autoscroll","enabled":%s,"firstParty":false}]\n' "$enabled"
                 else
                     printf '[]\n'
                 fi
@@ -135,7 +135,7 @@ case "${1:-}" in
         esac
         ;;
     bar)
-        [[ "${2:-}" == "put" && "${3:-}" == "io.github.estebanhiram.hypr-autoscroll" ]] || exit 2
+        [[ "${2:-}" == "put" && "${3:-}" == "io.github.xnn82.hypr-autoscroll" ]] || exit 2
         [[ -e "${MOCK_STATE}/shell-installed" ]] || exit 2
         touch "${MOCK_STATE}/shell-enabled"
         ;;
@@ -152,7 +152,8 @@ run_setup() {
         MOCK_STATE="$MOCK_STATE" \
         MOCK_OMARCHY_VERSION="${MOCK_OMARCHY_VERSION:-4.0.2-1}" \
         HYPR_AUTOSCROLL_HYPRPM_CACHE="${TEST_ROOT}/hyprpm-cache" \
-        bash "$PROJECT_ROOT/scripts/setup-omarchy.sh" "$@"
+        HYPR_AUTOSCROLL_REPOSITORY="https://github.com/estebanhiram/hypr-autoscroll" \
+        bash "$PROJECT_ROOT/scripts/setup-omarchy.sh" "$@" </dev/null
 }
 
 if MOCK_OMARCHY_VERSION="3.8.4-1" run_setup 2>/dev/null; then
@@ -185,16 +186,32 @@ grep -Fq 'local autoscroll_shortcut = "SUPER + ALT + A"' "$module" ||
     fail "requested shortcut was not written"
 grep -Fq 'hl.exec_cmd("hyprpm reload && hyprctl hypr-autoscroll off && hyprctl hypr-autoscroll sensitivity " .. autoscroll_sensitivity)' "$module" ||
     fail "fallback startup reload and state initialization hook was not written"
-grep -Fq '/.config/omarchy/plugins/io.github.estebanhiram.hypr-autoscroll/scripts/startup.sh"' "$module" ||
+grep -Fq '/.config/omarchy/plugins/io.github.xnn82.hypr-autoscroll/scripts/startup.sh"' "$module" ||
     fail "startup script path was not written"
 grep -Fq 'hl.exec_cmd("bash '"'"'" .. autoscroll_startup .. "'"'"' " .. autoscroll_sensitivity)' "$module" ||
     fail "startup script hook was not written"
 grep -Fq 'sensitivity = autoscroll_sensitivity' "$module" ||
     fail "persisted sensitivity was not loaded"
-grep -Fq 'o.bind(autoscroll_shortcut, "Toggle middle-button autoscroll", "hyprctl hypr-autoscroll toggle")' "$module" ||
-    fail "stable hyprctl shortcut was not written"
+grep -Fq 'autoscroll_toggle_command = "hyprctl hypr-autoscroll toggle"' "$module" ||
+    fail "stable hyprctl toggle fallback was not written"
+grep -Fq 'o.bind(autoscroll_shortcut, "Toggle middle-button autoscroll", autoscroll_toggle_command)' "$module" ||
+    fail "the toggle binding was not written"
 grep -Fxq '# Managed by hypr-autoscroll' "$sensitivity_config" ||
     fail "managed sensitivity configuration was not created"
+grep -Fxq '# Managed by hypr-autoscroll' "$TEST_HOME/.config/hypr/autoscroll-tuning" ||
+    fail "managed tuning configuration was not created"
+grep -Fxq 'dead_zone=12.0' "$TEST_HOME/.config/hypr/autoscroll-tuning" ||
+    fail "default dead zone was not written"
+grep -Fxq 'acceleration=1.075' "$TEST_HOME/.config/hypr/autoscroll-tuning" ||
+    fail "default acceleration was not written"
+grep -Fxq 'startup=last' "$TEST_HOME/.config/hypr/autoscroll-tuning" ||
+    fail "default startup mode was not written"
+grep -Fxq 'theme_icon=true' "$TEST_HOME/.config/hypr/autoscroll-tuning" ||
+    fail "default theme icon preference was not written"
+grep -Fq 'dead_zone = autoscroll_dead_zone' "$module" ||
+    fail "dead zone was not loaded from the tuning file"
+grep -Fq 'acceleration = autoscroll_acceleration' "$module" ||
+    fail "acceleration was not loaded from the tuning file"
 [[ "$(grep -Fxc 'require("hypr.autoscroll")' "$main_config")" -eq 1 ]] ||
     fail "module require was not added exactly once"
 [[ -e "$MOCK_STATE/installed" && -e "$MOCK_STATE/enabled" ]] ||
@@ -221,10 +238,35 @@ grep -Fq 'local autoscroll_shortcut = "SUPER + ALT + S"' "$module" ||
 [[ "$(grep -Fc 'omarchy plugin update ' "$MOCK_LOG")" -eq 1 ]] ||
     fail "rerun did not update the installed shell plugin"
 
-run_setup
-
+# Reinstalling keeps existing settings by default. --fresh-settings is the
+# explicit way to move them aside and start over.
+tuning_config="$TEST_HOME/.config/hypr/autoscroll-tuning"
+printf '%s\n%s\n' '# Managed by hypr-autoscroll' '7.00' >"$sensitivity_config"
+printf '%s\ndead_zone=42.0\nacceleration=2.5\nstartup=always-on\ntheme_icon=false\n' '# Managed by hypr-autoscroll' >"$tuning_config"
+run_setup >/dev/null
+grep -Fxq '7.00' "$sensitivity_config" || fail "rerun discarded the sensitivity"
+grep -Fxq 'dead_zone=42.0' "$tuning_config" || fail "rerun discarded the tuning values"
+grep -Fxq 'theme_icon=false' "$tuning_config" || fail "rerun discarded the icon preference"
 grep -Fq 'local autoscroll_shortcut = "SUPER + ALT + S"' "$module" ||
     fail "rerun without --shortcut replaced a custom shortcut"
+
+# --fresh-settings moves the old settings aside (keeping an *.old copy) and
+# resets the shortcut, sensitivity, tuning, and startup choice.
+run_setup --fresh-settings >/dev/null
+[[ -f "${sensitivity_config}.old" ]] || fail "--fresh-settings did not move the old sensitivity aside"
+grep -Fxq '7.00' "${sensitivity_config}.old" || fail "the old sensitivity was not preserved"
+grep -Fxq '4.00' "$sensitivity_config" || fail "--fresh-settings did not reset the sensitivity"
+grep -Fxq 'dead_zone=12.0' "$tuning_config" || fail "--fresh-settings did not reset the dead zone"
+grep -Fxq 'startup=last' "$tuning_config" || fail "--fresh-settings did not reset the startup mode"
+grep -Fxq 'theme_icon=true' "$tuning_config" || fail "--fresh-settings did not reset the icon preference"
+grep -Fq 'local autoscroll_shortcut = "SUPER + SHIFT + mouse:274"' "$module" ||
+    fail "--fresh-settings did not reset the shortcut"
+rm -rf -- "${sensitivity_config}.old" "${tuning_config}.old"
+
+run_setup
+
+grep -Fq 'local autoscroll_shortcut = "SUPER + SHIFT + mouse:274"' "$module" ||
+    fail "rerun after a fresh start did not keep the default shortcut"
 
 sed -i 's/^local autoscroll_shortcut = .*/local autoscroll_shortcut = "SUPER + A"/' "$module"
 : >"$MOCK_LOG"
@@ -286,10 +328,24 @@ grep -Fq 'local autoscroll_shortcut = "SUPER + SHIFT + mouse:274"' "$module" ||
     fail "rejected shortcut changed the module"
 rm -f "$MOCK_STATE/binds.json"
 
-run_setup --uninstall
+# Switching the repository URL (for example from upstream to a fork) reinstalls
+# the hyprpm plugin from the new URL instead of updating the old one.
+repo_state="${TEST_ROOT}/hyprpm-cache/${USER:-$(id -un)}/hypr-autoscroll/state.toml"
+mkdir -p "$(dirname "$repo_state")"
+printf "[repository]\nurl = 'https://github.com/old/hypr-autoscroll'\n" >"$repo_state"
+: >"$MOCK_LOG"
+run_setup >/dev/null
+grep -Fxq 'hyprpm remove hypr-autoscroll' "$MOCK_LOG" ||
+    fail "the old repository URL was not removed"
+grep -Fxq 'hyprpm add https://github.com/estebanhiram/hypr-autoscroll' "$MOCK_LOG" ||
+    fail "the checkout's repository URL was not installed"
+! grep -Fq 'hyprpm update' "$MOCK_LOG" ||
+    fail "the old repository was updated instead of replaced"
+rm -f "$repo_state"
 
-[[ ! -e "$module" ]] || fail "managed module was not removed"
+run_setup --uninstall
 [[ ! -e "$sensitivity_config" ]] || fail "managed sensitivity configuration was not removed"
+[[ ! -e "$tuning_config" ]] || fail "managed tuning configuration was not removed"
 ! grep -Fq 'require("hypr.autoscroll")' "$main_config" ||
     fail "module require was not removed"
 [[ ! -e "$MOCK_STATE/installed" ]] || fail "hyprpm repository was not removed"

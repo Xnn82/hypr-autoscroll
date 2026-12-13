@@ -1,10 +1,11 @@
 {
   "schemaVersion": 1,
-  "id": "io.github.estebanhiram.hypr-autoscroll",
+  "id": "io.github.xnn82.hypr-autoscroll",
   "name": "Hypr Autoscroll",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "author": "hypr-autoscroll contributors",
-  "description": "Toggle middle-button autoscroll and adjust its sensitivity",
+  "license": "BSD-3-Clause",
+  "description": "Toggle middle-button autoscroll, tune its feel, and choose how it starts",
   "kinds": [
     "bar-widget"
   ],
@@ -13,7 +14,7 @@
   },
   "barWidget": {
     "displayName": "Autoscroll",
-    "description": "Toggle middle-button autoscroll and adjust its sensitivity",
+    "description": "Toggle middle-button autoscroll, tune its feel, and choose how it starts",
     "category": "Input",
     "allowMultiple": false,
     "defaultSection": "right"

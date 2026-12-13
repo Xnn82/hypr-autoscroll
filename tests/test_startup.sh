@@ -6,6 +6,7 @@ PROJECT_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly PROJECT_ROOT
 TEST_ROOT="$(mktemp -d)"
 readonly TEST_ROOT
+readonly TEST_HOME="${TEST_ROOT}/home"
 readonly MOCK_BIN="${TEST_ROOT}/bin"
 readonly NOTIFY_LOG="${TEST_ROOT}/notifications.log"
 readonly HYPRCTL_LOG="${TEST_ROOT}/hyprctl.log"
@@ -22,7 +23,7 @@ fail() {
     exit 1
 }
 
-mkdir -p "$MOCK_BIN"
+mkdir -p "$MOCK_BIN" "$TEST_HOME/.config/hypr"
 
 # notify-send prints MOCK_ACTION, as if the person clicked that action.
 cat >"$MOCK_BIN/notify-send" <<'MOCK'
@@ -63,7 +64,7 @@ run_startup() {
     : >"$NOTIFY_LOG"
     : >"$HYPRCTL_LOG"
     : >"$TERMINAL_LOG"
-    env PATH="$1" NOTIFY_LOG="$NOTIFY_LOG" HYPRCTL_LOG="$HYPRCTL_LOG" TERMINAL_LOG="$TERMINAL_LOG" \
+    env -u XDG_STATE_HOME HOME="$TEST_HOME" PATH="$1" NOTIFY_LOG="$NOTIFY_LOG" HYPRCTL_LOG="$HYPRCTL_LOG" TERMINAL_LOG="$TERMINAL_LOG" \
         MOCK_STATE="$TEST_ROOT/loaded" MOCK_LOADS="$2" MOCK_RELOAD_OUTPUT="$3" MOCK_ACTION="${4:-}" \
         bash "$PROJECT_ROOT/scripts/startup.sh" 0.50
 }
@@ -75,6 +76,24 @@ run_startup "$path" 1 "" || fail "exited with an error after a successful load"
 [[ ! -s "$NOTIFY_LOG" ]] || fail "notified after a successful load"
 grep -Fxq 'hypr-autoscroll off' "$HYPRCTL_LOG" || fail "did not reset middle-button mode"
 grep -Fxq 'hypr-autoscroll sensitivity 0.50' "$HYPRCTL_LOG" || fail "did not restore the saved sensitivity"
+
+# Startup mode and tuning come from the managed settings file.
+tuning="$TEST_HOME/.config/hypr/autoscroll-tuning"
+state_dir="$TEST_HOME/.local/state/hypr-autoscroll"
+mkdir -p "$state_dir"
+
+printf '# Managed by hypr-autoscroll\ndead_zone=20.0\nacceleration=0.8\nstartup=always-on\n' >"$tuning"
+run_startup "$path" 1 "" || fail "exited after loading with tuning settings"
+grep -Fxq 'hypr-autoscroll on' "$HYPRCTL_LOG" || fail "always-on did not enable middle mode"
+grep -Fxq 'hypr-autoscroll dead-zone 20.0' "$HYPRCTL_LOG" || fail "dead zone was not applied"
+grep -Fxq 'hypr-autoscroll acceleration 0.8' "$HYPRCTL_LOG" || fail "acceleration was not applied"
+
+printf '# Managed by hypr-autoscroll\ndead_zone=20.0\nacceleration=0.8\nstartup=last\n' >"$tuning"
+printf 'off\n' >"$state_dir/last-mode"
+run_startup "$path" 1 "" || fail "exited after loading the last mode"
+grep -Fxq 'hypr-autoscroll off' "$HYPRCTL_LOG" || fail "last mode did not restore the saved mode"
+rm -f -- "$tuning"
+rm -rf -- "$state_dir"
 
 # Hyprland was updated: hyprpm refuses the stale build.
 if run_startup "$path" 0 "✖ headers are not up-to-date, please run hyprpm update."; then

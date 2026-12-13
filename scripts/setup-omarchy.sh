@@ -2,26 +2,53 @@
 
 set -euo pipefail
 
-readonly REPOSITORY_URL="https://github.com/estebanhiram/hypr-autoscroll"
+# Prefer the repository this checkout came from, so a fork installs its own
+# hyprpm build instead of the upstream one. HYPR_AUTOSCROLL_REPOSITORY still
+# wins when set explicitly.
+default_repository_url() {
+    local project_root
+    project_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+    git -C "$project_root" remote get-url origin 2>/dev/null ||
+        printf '%s\n' "https://github.com/Xnn82/hypr-autoscroll"
+}
+
+readonly REPOSITORY_URL="${HYPR_AUTOSCROLL_REPOSITORY:-$(default_repository_url)}"
 readonly PLUGIN_NAME="hypr-autoscroll"
-readonly SHELL_PLUGIN_ID="io.github.estebanhiram.hypr-autoscroll"
+readonly SHELL_PLUGIN_ID="io.github.xnn82.hypr-autoscroll"
 readonly MINIMUM_OMARCHY_MAJOR=4
 readonly CONFIG_ROOT="${HOME}/.config/hypr"
 readonly MAIN_CONFIG="${CONFIG_ROOT}/hyprland.lua"
 readonly MODULE_CONFIG="${CONFIG_ROOT}/autoscroll.lua"
 readonly SENSITIVITY_CONFIG="${CONFIG_ROOT}/autoscroll-sensitivity"
 readonly SENSITIVITY_MARKER="# Managed by hypr-autoscroll"
+readonly TUNING_CONFIG="${CONFIG_ROOT}/autoscroll-tuning"
+readonly TUNING_MARKER="# Managed by hypr-autoscroll"
 readonly REQUIRE_LINE='require("hypr.autoscroll")'
 readonly DEFAULT_SHORTCUT="SUPER + SHIFT + mouse:274"
 readonly PREVIOUS_DEFAULT_SHORTCUT="SUPER + A"
 readonly BINDING_DESCRIPTION="Toggle middle-button autoscroll"
 readonly STATE_DIR="${XDG_STATE_HOME:-${HOME}/.local/state}/hypr-autoscroll"
 readonly NOTICE_MARKER="${STATE_DIR}/shortcut-notice-shown"
+readonly LAST_MODE_FILE="${STATE_DIR}/last-mode"
+readonly DEFAULT_DEAD_ZONE="12.0"
+readonly DEFAULT_ACCELERATION="1.075"
+readonly DEFAULT_STARTUP="last"
 readonly HYPRPM_CACHE_ROOT="${HYPR_AUTOSCROLL_HYPRPM_CACHE:-/var/cache/hyprpm}"
+
+# hyprpm keeps the URL it cloned from in its per-plugin state. When that URL is
+# not the one this checkout came from, the plugin is reinstalled instead of
+# updated, so a fork replaces an upstream install cleanly.
+installed_repository_url() {
+    local user="${USER:-$(id -un)}"
+    local state_file="${HYPRPM_CACHE_ROOT}/${user}/${PLUGIN_NAME}/state.toml"
+    [[ -f "$state_file" ]] || return 1
+    awk -F"'" '/^url[[:space:]]*=/ { print $2; exit }' "$state_file"
+}
 
 shortcut=""
 shortcut_requested=false
 uninstall=false
+fresh_settings=false
 temporary_file=""
 
 cleanup() {
@@ -35,12 +62,15 @@ trap cleanup EXIT
 usage() {
     cat <<'EOF'
 Usage:
-  setup-omarchy.sh [--shortcut "SUPER + SHIFT + mouse:274"]
+  setup-omarchy.sh [--shortcut "SUPER + SHIFT + mouse:274"] [--fresh-settings]
   setup-omarchy.sh --uninstall
 
 Installs and configures hypr-autoscroll for Omarchy Quattro (version 4 or
 newer). Running the setup again updates the managed configuration without
-duplicating it.
+duplicating it and keeps your existing settings.
+
+Pass --fresh-settings to move the current settings to *.old first and start
+over, resetting the shortcut, tuning, and startup choice.
 
 The default toggle is SUPER + SHIFT + middle click (mouse:274). Running the
 setup again keeps a shortcut you chose earlier, and moves the old SUPER + A
@@ -112,6 +142,10 @@ while (($# > 0)); do
             shortcut_requested=true
             shift 2
             ;;
+        --fresh-settings)
+            fresh_settings=true
+            shift
+            ;;
         --uninstall)
             uninstall=true
             shift
@@ -158,6 +192,56 @@ backup_file() {
     printf 'Backed up %s to %s\n' "$source_file" "$backup_file"
 }
 
+move_to_old() {
+    local source_file="$1"
+    local target="${source_file}.old"
+
+    [[ -e "$source_file" ]] || return 0
+    [[ ! -e "$target" ]] || target="${source_file}.old.${timestamp}"
+    mv -- "$source_file" "$target"
+    printf 'Moved %s to %s\n' "$source_file" "$target"
+}
+
+ensure_tuning_config() {
+    if [[ -e "$TUNING_CONFIG" ]]; then
+        grep -Fxq "$TUNING_MARKER" "$TUNING_CONFIG" ||
+            fail "refusing to overwrite unmanaged file: ${TUNING_CONFIG}"
+        return 0
+    fi
+
+    local dead_zone="$DEFAULT_DEAD_ZONE"
+    local acceleration="$DEFAULT_ACCELERATION"
+
+    # Upgrade path: the previous install kept these in the managed Lua module.
+    if [[ "$fresh_settings" != true && -f "$MODULE_CONFIG" ]]; then
+        dead_zone="$(awk -F= '
+            /dead_zone[[:space:]]*=/ {
+                value = $2
+                gsub(/[^0-9.]/, "", value)
+                if (value != "") print value
+                exit
+            }
+        ' "$MODULE_CONFIG")"
+        acceleration="$(awk -F= '
+            /acceleration[[:space:]]*=/ {
+                value = $2
+                gsub(/[^0-9.]/, "", value)
+                if (value != "") print value
+                exit
+            }
+        ' "$MODULE_CONFIG")"
+        [[ -n "$dead_zone" ]] || dead_zone="$DEFAULT_DEAD_ZONE"
+        [[ -n "$acceleration" ]] || acceleration="$DEFAULT_ACCELERATION"
+    fi
+
+    temporary_file="$(mktemp)"
+    printf '%s\ndead_zone=%s\nacceleration=%s\nstartup=%s\ntheme_icon=true\n' \
+        "$TUNING_MARKER" "$dead_zone" "$acceleration" "$DEFAULT_STARTUP" >"$temporary_file"
+    install -m 0644 "$temporary_file" "$TUNING_CONFIG"
+    rm -f -- "$temporary_file"
+    temporary_file=""
+}
+
 remove_require_line() {
     grep -Fxq "$REQUIRE_LINE" "$MAIN_CONFIG" || return 0
 
@@ -176,6 +260,15 @@ remove_sensitivity_config() {
 
     backup_file "$SENSITIVITY_CONFIG"
     rm -- "$SENSITIVITY_CONFIG"
+}
+
+remove_tuning_config() {
+    [[ -f "$TUNING_CONFIG" ]] || return 0
+    grep -Fxq "$TUNING_MARKER" "$TUNING_CONFIG" ||
+        fail "refusing to remove unmanaged file: ${TUNING_CONFIG}"
+
+    backup_file "$TUNING_CONFIG"
+    rm -- "$TUNING_CONFIG"
 }
 
 ensure_sensitivity_config() {
@@ -312,7 +405,8 @@ if [[ "$uninstall" == true ]]; then
     fi
 
     remove_sensitivity_config
-    rm -f -- "$NOTICE_MARKER"
+    remove_tuning_config
+    rm -f -- "$NOTICE_MARKER" "$LAST_MODE_FILE"
     rmdir -- "$STATE_DIR" 2>/dev/null || true
 
     list_output="$(hyprpm list 2>/dev/null || true)"
@@ -334,8 +428,14 @@ if [[ -e "$MODULE_CONFIG" ]] &&
     fail "refusing to overwrite unmanaged file: ${MODULE_CONFIG}"
 fi
 
+if [[ "$fresh_settings" == true ]]; then
+    move_to_old "$SENSITIVITY_CONFIG"
+    move_to_old "$TUNING_CONFIG"
+    move_to_old "$LAST_MODE_FILE"
+fi
+
 existing_shortcut=""
-if [[ -f "$MODULE_CONFIG" ]]; then
+if [[ "$fresh_settings" != true && -f "$MODULE_CONFIG" ]]; then
     existing_shortcut="$(awk -F'"' '/^local autoscroll_shortcut = / { print $2; exit }' "$MODULE_CONFIG")"
 fi
 
@@ -368,6 +468,17 @@ done
 refresh_stale_headers
 
 list_output="$(hyprpm list 2>/dev/null || true)"
+installed_url="$(installed_repository_url || true)"
+if [[ -n "$installed_url" && "$installed_url" != "$REPOSITORY_URL" ]] &&
+    repository_is_installed "$list_output"; then
+    if plugin_is_enabled "$list_output"; then
+        hyprpm disable "$PLUGIN_NAME"
+    fi
+    hyprpm remove "$PLUGIN_NAME"
+    hyprpm reload >/dev/null 2>&1 || true
+    list_output=""
+fi
+
 if ! repository_is_installed "$list_output"; then
     if ! hyprpm add "$REPOSITORY_URL"; then
         fail "hyprpm could not install the plugin; run 'hyprpm update' and retry"
@@ -391,6 +502,7 @@ if [[ -f "$MODULE_CONFIG" ]]; then
 fi
 
 ensure_sensitivity_config
+ensure_tuning_config
 
 # The widget's one-time "new default shortcut" notice is only for people who
 # update without running setup; setup sends its own notification below.
@@ -402,6 +514,25 @@ cat >"$temporary_file" <<EOF
 -- Managed by hypr-autoscroll's Omarchy setup script.
 -- Run the setup again with --shortcut to change this value.
 local autoscroll_shortcut = "${shortcut}"
+
+local function read_number_setting(path, key, fallback)
+  local file = io.open(path, "r")
+  if not file then return fallback end
+
+  for line in file:lines() do
+    local name, value = line:match("^%s*([%w_]+)%s*=%s*([%d%.]+)%s*\$")
+    if name == key then
+      local number = tonumber(value)
+      if number then
+        file:close()
+        return number
+      end
+    end
+  end
+
+  file:close()
+  return fallback
+end
 
 local function stored_autoscroll_sensitivity()
   local file = io.open((os.getenv("HOME") or "") .. "/.config/hypr/autoscroll-sensitivity", "r")
@@ -419,21 +550,34 @@ local function stored_autoscroll_sensitivity()
   return sensitivity
 end
 
+local autoscroll_tuning = (os.getenv("HOME") or "") .. "/.config/hypr/autoscroll-tuning"
 local autoscroll_sensitivity = stored_autoscroll_sensitivity()
+local autoscroll_dead_zone = read_number_setting(autoscroll_tuning, "dead_zone", 12.0)
+local autoscroll_acceleration = read_number_setting(autoscroll_tuning, "acceleration", 1.075)
 
 hl.config({
   plugin = {
     hypr_autoscroll = {
       direct_activation = false,
+      dead_zone = autoscroll_dead_zone,
+      acceleration = autoscroll_acceleration,
       sensitivity = autoscroll_sensitivity,
     },
   },
 })
 
-o.bind(autoscroll_shortcut, "Toggle middle-button autoscroll", "hyprctl hypr-autoscroll toggle")
+local autoscroll_toggle = (os.getenv("HOME") or "") .. "/.config/omarchy/plugins/${SHELL_PLUGIN_ID}/scripts/toggle.sh"
+local autoscroll_toggle_command = "hyprctl hypr-autoscroll toggle"
+local toggle_file = io.open(autoscroll_toggle, "r")
+if toggle_file then
+  toggle_file:close()
+  autoscroll_toggle_command = "bash '" .. autoscroll_toggle .. "' toggle"
+end
 
--- Loads the plugin at login and explains how to rebuild it when a Hyprland
--- update left it unloaded. The script ships with the bar widget.
+o.bind(autoscroll_shortcut, "Toggle middle-button autoscroll", autoscroll_toggle_command)
+
+-- Loads the plugin at login and restores the saved tuning/startup state. The
+-- script ships with the bar widget.
 local autoscroll_startup = (os.getenv("HOME") or "") .. "/.config/omarchy/plugins/${SHELL_PLUGIN_ID}/scripts/startup.sh"
 
 hl.on("hyprland.start", function()

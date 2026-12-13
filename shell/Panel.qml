@@ -7,14 +7,25 @@ import "Model.js" as Model
 
 Panel {
   id: root
-  moduleName: "io.github.estebanhiram.hypr-autoscroll"
+  moduleName: "io.github.xnn82.hypr-autoscroll"
   ipcTarget: "hypr-autoscroll-widget"
 
   readonly property string icon: "󰍽"
-  readonly property string sensitivityScript: Quickshell.env("HOME")
-    + "/.config/omarchy/plugins/" + moduleName + "/scripts/set-sensitivity.sh"
-  readonly property string shortcutNoticeScript: Quickshell.env("HOME")
-    + "/.config/omarchy/plugins/" + moduleName + "/scripts/shortcut-notice.sh"
+  readonly property string pluginDir: Quickshell.env("HOME")
+    + "/.config/omarchy/plugins/" + moduleName
+  readonly property string sensitivityScript: pluginDir + "/scripts/set-sensitivity.sh"
+  readonly property string shortcutNoticeScript: pluginDir + "/scripts/shortcut-notice.sh"
+  readonly property string tuningScript: pluginDir + "/scripts/get-tuning.sh"
+  readonly property string setTuningScript: pluginDir + "/scripts/set-tuning.sh"
+  readonly property string toggleScript: pluginDir + "/scripts/toggle.sh"
+
+  readonly property var sections: ["toggle", "sensitivity", "acceleration", "startup", "icon"]
+  readonly property var startupOptions: [
+    { value: "always-on", label: "On", tooltip: "Middle-button autoscroll is enabled at login" },
+    { value: "always-off", label: "Off", tooltip: "Middle-button autoscroll is disabled at login" },
+    { value: "last", label: "Last", tooltip: "Start with the mode from your last session" }
+  ]
+  readonly property int sectionIndex: Math.max(0, sections.indexOf(focusSection))
 
   property bool pluginAvailable: false
   property bool pluginEnabled: false
@@ -26,6 +37,21 @@ Panel {
   property real wheelAccumulator: 0
   property string focusSection: "toggle"
   property bool cursorActive: false
+
+  property real acceleration: 1.075
+  property real accelerationMin: 0.5
+  property real accelerationMax: 3
+  property real pendingAcceleration: 1.075
+  property bool accelerationQueued: false
+
+  property string startupMode: "last"
+  property string pendingStartup: "last"
+  property bool startupQueued: false
+  property int startupHoverIndex: -1
+
+  property bool themeIcon: true
+  property bool pendingThemeIcon: true
+  property bool themeIconQueued: false
 
   readonly property string toggleHint: middleModeEnabled
     ? "Restore normal middle click"
@@ -46,13 +72,44 @@ Panel {
       sensitivity = status.sensitivity
   }
 
+  function applyTuning(raw) {
+    var tuning = Model.parseTuning(raw)
+    if (!tuning) return
+
+    accelerationMin = tuning.accelerationMin
+    // The widget stops at 3x even though the engine accepts up to 8x.
+    accelerationMax = Math.min(3, tuning.accelerationMax)
+
+    if (!accelerationSlider.dragging && !accelerationProc.running) {
+      acceleration = tuning.acceleration
+      pendingAcceleration = tuning.acceleration
+    }
+    if (!startupProc.running)
+      startupMode = tuning.startup
+    if (!themeIconProc.running) {
+      themeIcon = tuning.themeIcon
+      pendingThemeIcon = tuning.themeIcon
+    }
+  }
+
   function refresh() {
     if (!statusProc.running) statusProc.running = true
   }
 
+  function refreshTuning() {
+    if (!tuningProc.running) tuningProc.running = true
+  }
+
+  function hoverSection(section) {
+    cursorActive = true
+    focusSection = section
+    if (section !== "startup")
+      startupHoverIndex = -1
+  }
+
   function toggleMiddleMode() {
     if (!pluginAvailable || actionProc.running) return
-    actionProc.command = ["hyprctl", "-j", "hypr-autoscroll", "toggle"]
+    actionProc.command = ["bash", toggleScript, "toggle"]
     actionProc.running = true
   }
 
@@ -74,14 +131,80 @@ Panel {
     sensitivityProc.running = true
   }
 
+  function previewAcceleration(value) {
+    acceleration = Model.clampAcceleration(value, accelerationMin, accelerationMax)
+  }
+
+  function setAcceleration(value) {
+    pendingAcceleration = Model.clampAcceleration(value, accelerationMin, accelerationMax)
+    acceleration = pendingAcceleration
+
+    if (accelerationProc.running) {
+      accelerationQueued = true
+      return
+    }
+
+    accelerationQueued = false
+    accelerationProc.command = ["bash", setTuningScript, "acceleration", pendingAcceleration.toFixed(2)]
+    accelerationProc.running = true
+  }
+
+  function setStartup(value) {
+    pendingStartup = Model.clampStartup(value)
+    startupMode = pendingStartup
+    startupHoverIndex = -1
+
+    if (startupProc.running) {
+      startupQueued = true
+      return
+    }
+
+    startupQueued = false
+    startupProc.command = ["bash", setTuningScript, "startup", pendingStartup]
+    startupProc.running = true
+  }
+
+  function setThemeIcon(value) {
+    pendingThemeIcon = value === true
+    themeIcon = pendingThemeIcon
+
+    if (themeIconProc.running) {
+      themeIconQueued = true
+      return
+    }
+
+    themeIconQueued = false
+    themeIconProc.command = ["bash", setTuningScript, "theme_icon", pendingThemeIcon ? "true" : "false"]
+    themeIconProc.running = true
+  }
+
   function moveCursor(direction) {
     cursorActive = true
-    if (direction !== 0)
-      focusSection = focusSection === "toggle" ? "sensitivity" : "toggle"
+    var next = Math.max(0, Math.min(sections.length - 1, sectionIndex + direction))
+    focusSection = sections[next]
+    if (focusSection !== "startup")
+      startupHoverIndex = -1
+  }
+
+  function adjustCurrent(direction) {
+    if (focusSection === "sensitivity") {
+      setSensitivity(sensitivity + direction * 0.25)
+    } else if (focusSection === "icon") {
+      setThemeIcon(!themeIcon)
+    } else if (focusSection === "acceleration") {
+      setAcceleration(acceleration + direction * 0.1)
+    } else if (focusSection === "startup") {
+      var order = ["always-on", "always-off", "last"]
+      var index = order.indexOf(startupMode)
+      if (index < 0) index = order.length - 1
+      index = (index + direction + order.length) % order.length
+      setStartup(order[index])
+    }
   }
 
   function activateCursor() {
     if (focusSection === "toggle") toggleMiddleMode()
+    else if (focusSection === "startup" || focusSection === "icon") adjustCurrent(1)
   }
 
   implicitWidth: button.implicitWidth
@@ -89,6 +212,7 @@ Panel {
 
   Component.onCompleted: {
     refresh()
+    refreshTuning()
     shortcutNoticeProc.running = true
   }
 
@@ -96,7 +220,9 @@ Panel {
     if (opened) {
       focusSection = "toggle"
       cursorActive = false
+      startupHoverIndex = -1
       refresh()
+      refreshTuning()
     }
   }
 
@@ -123,6 +249,15 @@ Panel {
   }
 
   Process {
+    id: tuningProc
+    command: ["bash", root.tuningScript]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: root.applyTuning(text)
+    }
+  }
+
+  Process {
     id: actionProc
     stdout: StdioCollector {
       waitForEnd: true
@@ -144,12 +279,46 @@ Panel {
     }
   }
 
+  Process {
+    id: accelerationProc
+    stdout: StdioCollector { waitForEnd: true }
+    onRunningChanged: {
+      if (running) return
+      if (root.accelerationQueued) root.setAcceleration(root.pendingAcceleration)
+      else root.refreshTuning()
+    }
+  }
+
+  Process {
+    id: startupProc
+    stdout: StdioCollector { waitForEnd: true }
+    onRunningChanged: {
+      if (running) return
+      if (root.startupQueued) root.setStartup(root.pendingStartup)
+      else root.refreshTuning()
+    }
+  }
+
+  Process {
+    id: themeIconProc
+    stdout: StdioCollector { waitForEnd: true }
+    onRunningChanged: {
+      if (running) return
+      if (root.themeIconQueued) root.setThemeIcon(root.pendingThemeIcon)
+      else root.refreshTuning()
+    }
+  }
+
   BarIconButton {
     id: button
     anchors.fill: parent
     bar: root.bar
     text: root.icon
     active: root.middleModeEnabled
+    // Theme-colored is the default: use the bar foreground instead of the red
+    // "urgent" accent when active, so the icon matches the other bar icons.
+    // The BAR ICON toggle lets people who prefer the accent turn this off.
+    useActiveColor: !root.themeIcon
     dimmed: !root.pluginAvailable || !root.pluginEnabled || !root.middleModeEnabled
     tooltipText: root.pluginAvailable
       ? (root.middleModeEnabled ? "Autoscroll on" : "Autoscroll off")
@@ -177,7 +346,7 @@ Panel {
     open: root.opened
     focusTarget: keyCatcher
     contentWidth: panel.fittedContentWidth(Style.space(310))
-    contentHeight: panel.fittedContentHeight(content.implicitHeight, Style.space(300))
+    contentHeight: panel.fittedContentHeight(content.implicitHeight, Style.space(760))
 
     PanelKeyCatcher {
       id: keyCatcher
@@ -188,8 +357,7 @@ Panel {
           return
         }
         if (dy !== 0) root.moveCursor(dy)
-        else if (dx !== 0 && root.focusSection === "sensitivity")
-          root.setSensitivity(root.sensitivity + dx * 0.25)
+        else if (dx !== 0) root.adjustCurrent(dx)
       }
       onActivateRequested: if (root.cursorActive) root.activateCursor()
       onCloseRequested: root.close()
@@ -262,8 +430,7 @@ Panel {
             anchors.verticalCenter: parent.verticalCenter
             onHovered: function(hovered) {
               if (!hovered) return
-              root.cursorActive = true
-              root.focusSection = "toggle"
+              root.hoverSection("toggle")
             }
             onToggled: root.toggleMiddleMode()
 
@@ -324,19 +491,16 @@ Panel {
               anchors.leftMargin: Style.space(6)
               anchors.rightMargin: Style.space(6)
               minimum: 0.5
-              maximum: 10
+              maximum: 6
               step: 0.25
-              tickCount: 8
+              tickCount: 11
               value: root.sensitivity
               onMoved: function(value) { root.previewSensitivity(value) }
               onReleased: function(value) { root.setSensitivity(value) }
             }
 
             HoverHandler {
-              onHoveredChanged: if (hovered) {
-                root.cursorActive = true
-                root.focusSection = "sensitivity"
-              }
+              onHoveredChanged: if (hovered) root.hoverSection("sensitivity")
             }
           }
 
@@ -349,6 +513,159 @@ Panel {
             font.bold: true
             font.letterSpacing: 1.2
             horizontalAlignment: Text.AlignHCenter
+          }
+        }
+
+        Column {
+          width: parent.width
+          spacing: Style.space(6)
+
+          Item {
+            width: parent.width
+            implicitHeight: Math.max(accelerationHeader.implicitHeight, accelerationValue.implicitHeight)
+
+            PanelSectionHeader {
+              id: accelerationHeader
+              text: "ACCELERATION"
+              foreground: root.bar.foreground
+              fontFamily: root.bar.fontFamily
+              anchors.left: parent.left
+              anchors.verticalCenter: parent.verticalCenter
+            }
+
+            Text {
+              id: accelerationValue
+              textFormat: Text.PlainText
+              text: (accelerationSlider.dragging ? accelerationSlider.liveValue : root.acceleration).toFixed(2)
+              color: Qt.darker(root.bar.foreground, 1.4)
+              font.family: root.bar.fontFamily
+              font.pixelSize: Style.font.caption
+              font.bold: true
+              anchors.right: parent.right
+              anchors.rightMargin: Style.space(6)
+              anchors.verticalCenter: parent.verticalCenter
+            }
+          }
+
+          CursorSurface {
+            width: parent.width
+            height: accelerationSlider.implicitHeight + Style.spacing.controlGap
+            hasCursor: root.cursorActive && root.focusSection === "acceleration"
+            foreground: root.bar.foreground
+            outline: true
+
+            PanelSlider {
+              id: accelerationSlider
+              bar: root.bar
+              anchors.fill: parent
+              anchors.leftMargin: Style.space(6)
+              anchors.rightMargin: Style.space(6)
+              minimum: root.accelerationMin
+              maximum: root.accelerationMax
+              step: 0.1
+              tickCount: 8
+              value: root.acceleration
+              onMoved: function(value) { root.previewAcceleration(value) }
+              onReleased: function(value) { root.setAcceleration(value) }
+            }
+
+            HoverHandler {
+              onHoveredChanged: if (hovered) root.hoverSection("acceleration")
+            }
+          }
+
+          Text {
+            width: parent.width
+            text: Model.accelerationName(root.acceleration).toUpperCase()
+            color: Qt.darker(root.bar.foreground, 1.4)
+            font.family: root.bar.fontFamily
+            font.pixelSize: Style.font.caption
+            font.bold: true
+            font.letterSpacing: 1.2
+            horizontalAlignment: Text.AlignHCenter
+          }
+        }
+
+        Column {
+          width: parent.width
+          spacing: Style.space(6)
+
+          PanelSectionHeader {
+            text: "STARTUP DEFAULT"
+            foreground: root.bar.foreground
+            fontFamily: root.bar.fontFamily
+          }
+
+          CursorSurface {
+            width: parent.width
+            height: startupGroup.implicitHeight + Style.spacing.controlGap
+            hasCursor: root.cursorActive && root.focusSection === "startup"
+            foreground: root.bar.foreground
+            outline: true
+
+            ButtonGroup {
+              id: startupGroup
+              anchors.left: parent.left
+              anchors.right: parent.right
+              anchors.leftMargin: Style.space(6)
+              anchors.rightMargin: Style.space(6)
+              anchors.verticalCenter: parent.verticalCenter
+              options: root.startupOptions
+              value: root.startupMode
+              cursorIndex: root.cursorActive && root.focusSection === "startup"
+                ? (root.startupHoverIndex >= 0 ? root.startupHoverIndex : startupGroup.selectedOptionIndex())
+                : -1
+              focusable: false
+              spacing: Style.space(8)
+              foreground: root.bar.foreground
+              background: root.bar.background
+              fontSize: Style.font.caption
+              onChanged: function(value) { root.setStartup(value) }
+              onHovered: function(index, hovered) {
+                root.startupHoverIndex = hovered ? index : -1
+                if (hovered) root.hoverSection("startup")
+              }
+            }
+          }
+
+          Text {
+            width: parent.width
+            text: Model.startupName(root.startupMode).toUpperCase()
+            color: Qt.darker(root.bar.foreground, 1.4)
+            font.family: root.bar.fontFamily
+            font.pixelSize: Style.font.caption
+            font.bold: true
+            font.letterSpacing: 1.2
+            horizontalAlignment: Text.AlignHCenter
+          }
+        }
+
+        Column {
+          width: parent.width
+          spacing: Style.space(6)
+
+          PanelSectionHeader {
+            text: "BAR ICON"
+            foreground: root.bar.foreground
+            fontFamily: root.bar.fontFamily
+          }
+
+          Toggle {
+            id: themeIconToggle
+            width: parent.width
+            label: "Theme-colored icon"
+            description: "Use the bar foreground instead\nof the accent when active"
+            checked: root.themeIcon
+            foreground: root.bar.foreground
+            fontFamily: root.bar.fontFamily
+            hasCursor: root.cursorActive && root.focusSection === "icon"
+            onHovered: function(hovered) {
+              if (hovered) root.hoverSection("icon")
+            }
+            onClicked: {
+              root.hoverSection("icon")
+              root.setThemeIcon(!root.themeIcon)
+            }
           }
         }
       }

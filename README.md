@@ -2,6 +2,10 @@
 
 Windows-style middle-click autoscrolling for Hyprland.
 
+This is a fork of [estebanhiram/hypr-autoscroll](https://github.com/estebanhiram/hypr-autoscroll)
+that adds live tuning and startup controls. The original plugin and engine are
+Esteban's work — see [Credits](#credits).
+
 Enable middle-button autoscroll mode, middle-click a scrollable surface, then
 move the pointer away from the activation point. Direction controls the scroll
 direction and distance controls the speed.
@@ -15,7 +19,8 @@ daemon.
 > with `hyprpm` so the plugin is built against your Hyprland version. Do not
 > copy a prebuilt `.so` from another system.
 
-Buy me a coffee. https://donate.stripe.com/aFa6oIgw87pIbtk7FVe3e03
+If you'd like to support the original author:
+https://donate.stripe.com/aFa6oIgw87pIbtk7FVe3e03
 
 ## Features
 
@@ -24,7 +29,9 @@ Buy me a coffee. https://donate.stripe.com/aFa6oIgw87pIbtk7FVe3e03
 - Fixed scroll target while the pointer moves
 - Native `all-scroll` cursor while scrolling
 - Shortcut-controlled middle-button mode
-- Native Omarchy Quattro bar widget with an on/off switch and sensitivity slider
+- Native Omarchy Quattro bar widget with an on/off switch, sensitivity and
+  acceleration sliders, a startup-mode choice, and an optional theme-colored
+  icon
 - Normal middle-button behavior when the mode is disabled
 - Automatic exit on another click or physical wheel input
 - Pointer-constrained applications such as games are ignored
@@ -54,7 +61,7 @@ Omarchy Quattro users can install the plugin, configure startup loading,
 register an Omarchy-native shortcut, and add the bar widget with one command:
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/estebanhiram/hypr-autoscroll/main/scripts/setup-omarchy.sh)
+bash <(curl -fsSL https://raw.githubusercontent.com/Xnn82/hypr-autoscroll/main/scripts/setup-omarchy.sh)
 ```
 
 The default shortcut is `SUPER + SHIFT + middle click` (`SUPER + SHIFT + mouse:274`
@@ -62,7 +69,7 @@ in Hyprland terms). A notification shows the shortcut when setup finishes.
 Choose another combination during setup:
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/estebanhiram/hypr-autoscroll/main/scripts/setup-omarchy.sh) \
+bash <(curl -fsSL https://raw.githubusercontent.com/Xnn82/hypr-autoscroll/main/scripts/setup-omarchy.sh) \
   --shortcut "SUPER + ALT + A"
 ```
 
@@ -72,13 +79,22 @@ commands. It creates backups before changing existing files, refuses
 conflicting shortcuts or unmanaged configuration, and updates an existing
 hyprpm installation when run again.
 
+Setup installs the hyprpm plugin from the repository this checkout came from,
+so a fork builds its own engine. Running it over an upstream install replaces
+that repository instead of updating it. Set
+`HYPR_AUTOSCROLL_REPOSITORY=<git-url>` to override the URL.
+
 Running setup again keeps a shortcut you chose earlier with `--shortcut`.
 Installs that still use the old `SUPER + A` default move to the new default,
 because `SUPER + A` clashes with Omarchy's own "Select all" binding. If you
 update only the bar widget (for example with `omarchy plugin update`), a
 one-time notification explains the new default; run setup again to switch.
-Review [`setup-omarchy.sh`](scripts/setup-omarchy.sh) before running it if
-desired.
+
+Running setup again keeps your existing settings. Pass `--fresh-settings` to
+move the old files aside as `*.old` first and start over with the default
+shortcut, tuning, startup choice, and icon preference; nothing is lost, so you
+can copy the old values back if needed. Review
+[`setup-omarchy.sh`](scripts/setup-omarchy.sh) before running it if desired.
 
 #### After Omarchy updates
 
@@ -101,8 +117,17 @@ the bar:
 
 - Left-click opens the popup. Use its switch to enable or disable
   middle-button autoscroll mode.
-- Drag the sensitivity slider from `0.5×` to `10×`; the setting persists across
-  logins.
+- Drag the sensitivity slider from `0.5×` to `6×`; the setting persists across
+  logins. Higher values can still be set with `hyprctl`.
+- Drag the acceleration slider from `0.1` to `3` to set how quickly speed
+  builds up; `hyprctl` still accepts up to `8`. The dead zone stays
+  configurable with `hyprctl hypr-autoscroll dead-zone` or the `dead_zone` key
+  in `~/.config/hypr/autoscroll-tuning`.
+- Choose **On**, **Off**, or **Last** under **Startup Default** to control
+  whether middle-button mode is enabled at login, disabled, or restored from
+  your last session.
+- Turn **Theme-colored icon** on to use the bar foreground when autoscroll is
+  active, or off to use the theme accent. It is on by default.
 - Right-click or middle-click toggles the mode immediately.
 - Scroll over the bar icon to adjust sensitivity in `0.25×` steps.
 
@@ -112,16 +137,16 @@ while autoscroll mode is enabled. The popup and shortcut stay synchronized.
 To remove the managed configuration and plugin:
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/estebanhiram/hypr-autoscroll/main/scripts/setup-omarchy.sh) \
+bash <(curl -fsSL https://raw.githubusercontent.com/Xnn82/hypr-autoscroll/main/scripts/setup-omarchy.sh) \
   --uninstall
 ```
 
-This also removes the Quattro shell widget and its managed sensitivity file.
+This also removes the Quattro shell widget and its managed settings files.
 
 ### Manual hyprpm setup
 
 ```bash
-hyprpm add https://github.com/estebanhiram/hypr-autoscroll
+hyprpm add https://github.com/Xnn82/hypr-autoscroll
 hyprpm enable hypr-autoscroll
 hyprpm reload
 ```
@@ -130,8 +155,8 @@ On Omarchy Quattro, install the shell widget separately after loading the
 Hyprland plugin:
 
 ```bash
-omarchy plugin add https://github.com/estebanhiram/hypr-autoscroll --yes
-omarchy bar put io.github.estebanhiram.hypr-autoscroll --before omarchy.power
+omarchy plugin add https://github.com/Xnn82/hypr-autoscroll --yes
+omarchy bar put io.github.xnn82.hypr-autoscroll --before omarchy.power
 ```
 
 To load enabled plugins when Hyprland starts, add the following to your Lua
@@ -158,7 +183,7 @@ On Arch Linux and Omarchy:
 
 ```bash
 sudo pacman -S --needed base-devel git hyprland
-git clone https://github.com/estebanhiram/hypr-autoscroll \
+git clone https://github.com/Xnn82/hypr-autoscroll \
   "$HOME/.local/src/hypr-autoscroll"
 make -C "$HOME/.local/src/hypr-autoscroll" clean all test
 hyprctl plugin load \
@@ -265,7 +290,7 @@ hyprpm reload
 If the Quattro widget was installed manually, remove it with:
 
 ```bash
-omarchy plugin remove io.github.estebanhiram.hypr-autoscroll --yes
+omarchy plugin remove io.github.xnn82.hypr-autoscroll --yes
 ```
 
 Keep your startup `hyprpm reload` command if you use other Hyprland plugins.
@@ -340,15 +365,21 @@ current state as JSON:
 hyprctl -j hypr-autoscroll
 ```
 
-Toggle middle-button mode or update the live sensitivity:
+Toggle middle-button mode or update the live tuning values:
 
 ```bash
 hyprctl hypr-autoscroll toggle
 hyprctl hypr-autoscroll sensitivity 5.25
+hyprctl hypr-autoscroll dead-zone 20
+hyprctl hypr-autoscroll acceleration 0.8
 ```
 
-Sensitivity changes made through the Quattro widget are also saved to
-`~/.config/hypr/autoscroll-sensitivity` and restored at login.
+The JSON status includes the current `deadZone` and `acceleration` and a
+`limits` object with the accepted ranges, so a widget can build sliders
+without hard-coding them. Sensitivity changes made through the Quattro widget
+are saved to `~/.config/hypr/autoscroll-sensitivity`; dead zone, acceleration,
+the startup choice, and the panel's `theme_icon` preference are saved to
+`~/.config/hypr/autoscroll-tuning`. The engine values are restored at login.
 
 ### Middle-button mode
 
@@ -447,7 +478,7 @@ retry:
 
 ```bash
 hyprpm update
-hyprpm add https://github.com/estebanhiram/hypr-autoscroll
+hyprpm add https://github.com/Xnn82/hypr-autoscroll
 ```
 
 If Hyprland shows `[hypr-autoscroll] Hyprland/header version mismatch`, or
@@ -505,6 +536,22 @@ Bug reports and pull requests are welcome. When reporting a problem, include:
 - Steps that reproduce the behavior
 
 Please run both build paths and the tests before submitting changes.
+
+## Credits
+
+This project is a fork of
+[hypr-autoscroll](https://github.com/estebanhiram/hypr-autoscroll) by
+[Esteban (@estebanhiram)](https://github.com/estebanhiram). The autoscroll
+engine, the original Omarchy integration, and the 0.5.0 feature set are his
+work. Thank you for building it and sharing it under the BSD 3-Clause license.
+
+The 0.6.0 tuning panel, startup controls, settings persistence, tests, and
+documentation in this fork were added by **Big Pickle**, an AI coding agent
+running in [OpenCode](https://opencode.ai), working with
+[Xnn (@Xnn82)](https://github.com/Xnn82), who maintains this fork.
+
+The donation link above goes to the original author. If this fork is useful to
+you, please consider supporting him first.
 
 ## License
 
