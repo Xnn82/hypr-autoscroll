@@ -3,6 +3,7 @@ import Quickshell
 import Quickshell.Io
 import qs.Ui
 import qs.Commons
+import qs.Commons as Commons
 import "Model.js" as Model
 
 Panel {
@@ -213,6 +214,11 @@ Panel {
   // away from whichever edge the bar is on.
   readonly property bool vertical: bar ? bar.vertical === true : false
   readonly property int barSize: bar ? bar.barSize : Style.bar.sizeHorizontal
+  // The panel content is built even while the widget is previewed without a
+  // bar (as `omarchy agent look plugin` does), so fall back to the theme
+  // instead of reading through a null bar.
+  readonly property string barFontFamily: bar ? bar.fontFamily : Style.font.family
+  readonly property color barBackground: bar ? bar.background : Commons.Color.bar.background
 
   implicitWidth: root.vertical ? root.barSize : button.implicitWidth
   implicitHeight: root.vertical ? root.barSize : button.implicitHeight
@@ -384,8 +390,8 @@ Panel {
             id: heroIcon
             textFormat: Text.PlainText
             text: root.icon
-            color: root.bar.foreground
-            font.family: root.bar.fontFamily
+            color: root.barForeground
+            font.family: root.barFontFamily
             font.pixelSize: Style.font.display
             opacity: root.middleModeEnabled ? 1 : 0.5
             anchors.left: parent.left
@@ -404,8 +410,8 @@ Panel {
             Text {
               width: parent.width
               text: "Autoscroll"
-              color: root.bar.foreground
-              font.family: root.bar.fontFamily
+              color: root.barForeground
+              font.family: root.barFontFamily
               font.pixelSize: Style.font.title
               font.bold: true
               elide: Text.ElideRight
@@ -417,8 +423,8 @@ Panel {
               text: !root.pluginAvailable
                 ? "PLUGIN UNAVAILABLE"
                 : (root.middleModeEnabled ? "MIDDLE BUTTON READY" : "NORMAL MIDDLE CLICK")
-              color: Qt.darker(root.bar.foreground, 1.4)
-              font.family: root.bar.fontFamily
+              color: Qt.darker(root.barForeground, 1.4)
+              font.family: root.barFontFamily
               font.pixelSize: Style.font.caption
               font.bold: true
               font.letterSpacing: 1.2
@@ -432,7 +438,7 @@ Panel {
             busy: actionProc.running
             enabled: root.pluginAvailable && root.pluginEnabled
             hasCursor: root.cursorActive && root.focusSection === "toggle"
-            foreground: root.bar.foreground
+            foreground: root.barForeground
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
             onHovered: function(hovered) {
@@ -444,13 +450,13 @@ Panel {
             PanelToolTip {
               visible: modeSwitch.containsMouse
               text: root.toggleHint
-              fontFamily: root.bar.fontFamily
+              fontFamily: root.barFontFamily
             }
           }
         }
 
         PanelSeparator {
-          foreground: root.bar.foreground
+          foreground: root.barForeground
         }
 
         Column {
@@ -464,8 +470,8 @@ Panel {
             PanelSectionHeader {
               id: sensitivityHeader
               text: "SENSITIVITY"
-              foreground: root.bar.foreground
-              fontFamily: root.bar.fontFamily
+              foreground: root.barForeground
+              fontFamily: root.barFontFamily
               anchors.left: parent.left
               anchors.verticalCenter: parent.verticalCenter
             }
@@ -474,8 +480,8 @@ Panel {
               id: sensitivityValue
               textFormat: Text.PlainText
               text: (sensitivitySlider.dragging ? sensitivitySlider.liveValue : root.sensitivity).toFixed(2) + "×"
-              color: Qt.darker(root.bar.foreground, 1.4)
-              font.family: root.bar.fontFamily
+              color: Qt.darker(root.barForeground, 1.4)
+              font.family: root.barFontFamily
               font.pixelSize: Style.font.caption
               font.bold: true
               anchors.right: parent.right
@@ -488,7 +494,7 @@ Panel {
             width: parent.width
             height: sensitivitySlider.implicitHeight + Style.spacing.controlGap
             hasCursor: root.cursorActive && root.focusSection === "sensitivity"
-            foreground: root.bar.foreground
+            foreground: root.barForeground
             outline: true
 
             PanelSlider {
@@ -514,8 +520,8 @@ Panel {
           Text {
             width: parent.width
             text: Model.sensitivityName(root.sensitivity).toUpperCase()
-            color: Qt.darker(root.bar.foreground, 1.4)
-            font.family: root.bar.fontFamily
+            color: Qt.darker(root.barForeground, 1.4)
+            font.family: root.barFontFamily
             font.pixelSize: Style.font.caption
             font.bold: true
             font.letterSpacing: 1.2
@@ -534,8 +540,8 @@ Panel {
             PanelSectionHeader {
               id: accelerationHeader
               text: "ACCELERATION"
-              foreground: root.bar.foreground
-              fontFamily: root.bar.fontFamily
+              foreground: root.barForeground
+              fontFamily: root.barFontFamily
               anchors.left: parent.left
               anchors.verticalCenter: parent.verticalCenter
             }
@@ -544,8 +550,8 @@ Panel {
               id: accelerationValue
               textFormat: Text.PlainText
               text: (accelerationSlider.dragging ? accelerationSlider.liveValue : root.acceleration).toFixed(2)
-              color: Qt.darker(root.bar.foreground, 1.4)
-              font.family: root.bar.fontFamily
+              color: Qt.darker(root.barForeground, 1.4)
+              font.family: root.barFontFamily
               font.pixelSize: Style.font.caption
               font.bold: true
               anchors.right: parent.right
@@ -558,7 +564,7 @@ Panel {
             width: parent.width
             height: accelerationSlider.implicitHeight + Style.spacing.controlGap
             hasCursor: root.cursorActive && root.focusSection === "acceleration"
-            foreground: root.bar.foreground
+            foreground: root.barForeground
             outline: true
 
             PanelSlider {
@@ -584,8 +590,8 @@ Panel {
           Text {
             width: parent.width
             text: Model.accelerationName(root.acceleration).toUpperCase()
-            color: Qt.darker(root.bar.foreground, 1.4)
-            font.family: root.bar.fontFamily
+            color: Qt.darker(root.barForeground, 1.4)
+            font.family: root.barFontFamily
             font.pixelSize: Style.font.caption
             font.bold: true
             font.letterSpacing: 1.2
@@ -599,15 +605,15 @@ Panel {
 
           PanelSectionHeader {
             text: "STARTUP DEFAULT"
-            foreground: root.bar.foreground
-            fontFamily: root.bar.fontFamily
+            foreground: root.barForeground
+            fontFamily: root.barFontFamily
           }
 
           CursorSurface {
             width: parent.width
             height: startupGroup.implicitHeight + Style.spacing.controlGap
             hasCursor: root.cursorActive && root.focusSection === "startup"
-            foreground: root.bar.foreground
+            foreground: root.barForeground
             outline: true
 
             ButtonGroup {
@@ -624,8 +630,8 @@ Panel {
                 : -1
               focusable: false
               spacing: Style.space(8)
-              foreground: root.bar.foreground
-              background: root.bar.background
+              foreground: root.barForeground
+              background: root.barBackground
               fontSize: Style.font.caption
               onChanged: function(value) { root.setStartup(value) }
               onHovered: function(index, hovered) {
@@ -638,8 +644,8 @@ Panel {
           Text {
             width: parent.width
             text: Model.startupName(root.startupMode).toUpperCase()
-            color: Qt.darker(root.bar.foreground, 1.4)
-            font.family: root.bar.fontFamily
+            color: Qt.darker(root.barForeground, 1.4)
+            font.family: root.barFontFamily
             font.pixelSize: Style.font.caption
             font.bold: true
             font.letterSpacing: 1.2
@@ -653,8 +659,8 @@ Panel {
 
           PanelSectionHeader {
             text: "BAR ICON"
-            foreground: root.bar.foreground
-            fontFamily: root.bar.fontFamily
+            foreground: root.barForeground
+            fontFamily: root.barFontFamily
           }
 
           Toggle {
@@ -663,8 +669,8 @@ Panel {
             label: "Theme-colored icon"
             description: "Use the bar foreground instead\nof the accent when active"
             checked: root.themeIcon
-            foreground: root.bar.foreground
-            fontFamily: root.bar.fontFamily
+            foreground: root.barForeground
+            fontFamily: root.barFontFamily
             hasCursor: root.cursorActive && root.focusSection === "icon"
             onHovered: function(hovered) {
               if (hovered) root.hoverSection("icon")
