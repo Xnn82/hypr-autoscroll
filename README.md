@@ -10,6 +10,11 @@ Esteban's work — see [Credits](#credits).
   <img src="preview.png" alt="The Hypr Autoscroll bar widget with its tuning panel open" width="360">
 </p>
 
+**Using the Omarchy bar widget?** The widget controls a Hyprland plugin that
+must be built for your Hyprland version. Install the widget, then run the
+[setup script](#automatic-omarchy-quattro-setup) once to build and load the
+engine; until then the icon shows as unavailable.
+
 Enable middle-button autoscroll mode, middle-click a scrollable surface, then
 move the pointer away from the activation point. Direction controls the scroll
 direction and distance controls the speed.
