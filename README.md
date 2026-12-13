@@ -60,10 +60,12 @@ plugin revision because Hyprland does not guarantee plugin ABI compatibility.
 ### Automatic Omarchy Quattro setup
 
 Omarchy Quattro users can install the plugin, configure startup loading,
-register an Omarchy-native shortcut, and add the bar widget with one command:
+register an Omarchy-native shortcut, and add the bar widget from a checkout:
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/Xnn82/hypr-autoscroll/main/scripts/setup-omarchy.sh)
+git clone https://github.com/Xnn82/hypr-autoscroll
+cd hypr-autoscroll
+./scripts/setup-omarchy.sh
 ```
 
 The default shortcut is `SUPER + SHIFT + middle click` (`SUPER + SHIFT + mouse:274`
@@ -71,8 +73,14 @@ in Hyprland terms). A notification shows the shortcut when setup finishes.
 Choose another combination during setup:
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/Xnn82/hypr-autoscroll/main/scripts/setup-omarchy.sh) \
-  --shortcut "SUPER + ALT + A"
+./scripts/setup-omarchy.sh --shortcut "SUPER + ALT + A"
+```
+
+If you installed the bar widget through Omarchy's plugin command, the same
+script is already in the plugin folder:
+
+```bash
+~/.config/omarchy/plugins/io.github.xnn82.hypr-autoscroll/scripts/setup-omarchy.sh
 ```
 
 The script verifies that Omarchy Quattro is installed, keeps Hyprland changes
@@ -139,8 +147,9 @@ while autoscroll mode is enabled. The popup and shortcut stay synchronized.
 To remove the managed configuration and plugin:
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/Xnn82/hypr-autoscroll/main/scripts/setup-omarchy.sh) \
-  --uninstall
+git clone https://github.com/Xnn82/hypr-autoscroll
+cd hypr-autoscroll
+./scripts/setup-omarchy.sh --uninstall
 ```
 
 This also removes the Quattro shell widget and its managed settings files.
