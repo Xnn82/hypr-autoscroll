@@ -1,6 +1,6 @@
 # hypr-autoscroll
 
-![hypr-autoscroll screenshot]([https://github.com/Xnn82/hypr-autoscroll/blob/main/hypr-autoscroll%20screenshot-2026-12-13.png])
+![hypr-autoscroll screenshot](hypr-autoscroll%20screenshot-2026-12-13.png)
 
 Windows-style middle-click autoscrolling for Hyprland.
 
