@@ -30,6 +30,9 @@
 - The acceleration option now accepts `0.1`–`8.0` instead of `0.5`–`3.0`.
 - The generated shortcut and startup hook keep the last middle-button mode in
   sync, so the **Last** startup choice is accurate.
+- The bar icon sizes itself for vertical bars, so the widget works on left and
+  right bar positions as well as top and bottom.
+- The README opens with a preview of the tuning panel.
 
 ### Credits
 

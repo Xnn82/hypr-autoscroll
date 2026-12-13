@@ -194,8 +194,8 @@ Panel {
     } else if (focusSection === "acceleration") {
       setAcceleration(acceleration + direction * 0.1)
     } else if (focusSection === "startup") {
-      var order = ["always-on", "always-off", "last"]
-      var index = order.indexOf(startupMode)
+      const order = ["always-on", "always-off", "last"]
+      let index = order.indexOf(startupMode)
       if (index < 0) index = order.length - 1
       index = (index + direction + order.length) % order.length
       setStartup(order[index])
@@ -207,8 +207,15 @@ Panel {
     else if (focusSection === "startup" || focusSection === "icon") adjustCurrent(1)
   }
 
-  implicitWidth: button.implicitWidth
-  implicitHeight: button.implicitHeight
+  // The bar can sit on any edge. BarIconButton already draws a square icon on
+  // a vertical bar; sizing the slot from the orientation as well keeps the
+  // widget aligned with the other icons there. KeyboardPanel opens the popup
+  // away from whichever edge the bar is on.
+  readonly property bool vertical: bar ? bar.vertical === true : false
+  readonly property int barSize: bar ? bar.barSize : Style.bar.sizeHorizontal
+
+  implicitWidth: root.vertical ? root.barSize : button.implicitWidth
+  implicitHeight: root.vertical ? root.barSize : button.implicitHeight
 
   Component.onCompleted: {
     refresh()
@@ -346,7 +353,7 @@ Panel {
     open: root.opened
     focusTarget: keyCatcher
     contentWidth: panel.fittedContentWidth(Style.space(310))
-    contentHeight: panel.fittedContentHeight(content.implicitHeight, Style.space(760))
+    contentHeight: panel.fittedContentHeight(contentColumn.implicitHeight, Style.space(760))
 
     PanelKeyCatcher {
       id: keyCatcher
@@ -364,7 +371,7 @@ Panel {
       onTabRequested: function(direction) { root.switchPanel(direction) }
 
       Column {
-        id: content
+        id: contentColumn
         width: parent.width
         spacing: Style.space(14)
 

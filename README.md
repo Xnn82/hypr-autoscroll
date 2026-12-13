@@ -6,6 +6,10 @@ This is a fork of [estebanhiram/hypr-autoscroll](https://github.com/estebanhiram
 that adds live tuning and startup controls. The original plugin and engine are
 Esteban's work — see [Credits](#credits).
 
+<p align="center">
+  <img src="preview.png" alt="The Hypr Autoscroll bar widget with its tuning panel open" width="360">
+</p>
+
 Enable middle-button autoscroll mode, middle-click a scrollable surface, then
 move the pointer away from the activation point. Direction controls the scroll
 direction and distance controls the speed.
