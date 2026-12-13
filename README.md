@@ -10,10 +10,22 @@ Esteban's work — see [Credits](#credits).
   <img src="preview.png" alt="The Hypr Autoscroll bar widget with its tuning panel open" width="360">
 </p>
 
-**Using the Omarchy bar widget?** The widget controls a Hyprland plugin that
-must be built for your Hyprland version. Install the widget, then run the
-[setup script](#automatic-omarchy-quattro-setup) once to build and load the
-engine; until then the icon shows as unavailable.
+**On Omarchy?** The bar widget is the Omarchy-specific part. Install the
+widget, then run the [setup script](#automatic-omarchy-quattro-setup) once to
+build and load the engine; until then the icon shows as unavailable. On other
+distributions, install the Hyprland plugin directly; the widget is not
+involved.
+
+## Which install do I need?
+
+The autoscroll engine is a normal Hyprland plugin and works on any distribution
+that can build Hyprland plugins. Only the bar widget requires Omarchy Quattro.
+
+| Setup | Guide |
+| --- | --- |
+| Omarchy Quattro, engine and bar widget | [Automatic Omarchy setup](#automatic-omarchy-quattro-setup) |
+| Hyprland on another distribution, engine only | [Manual hyprpm setup](#manual-hyprpm-setup) |
+| No `hyprpm` or custom headers | [Manual installation](#manual-installation) |
 
 Enable middle-button autoscroll mode, middle-click a scrollable surface, then
 move the pointer away from the activation point. Direction controls the scroll
@@ -71,6 +83,13 @@ register an Omarchy-native shortcut, and add the bar widget from a checkout:
 git clone https://github.com/Xnn82/hypr-autoscroll
 cd hypr-autoscroll
 ./scripts/setup-omarchy.sh
+```
+
+Or as one line:
+
+```bash
+git clone --depth 1 https://github.com/Xnn82/hypr-autoscroll \
+  && ./hypr-autoscroll/scripts/setup-omarchy.sh
 ```
 
 The default shortcut is `SUPER + SHIFT + middle click` (`SUPER + SHIFT + mouse:274`
