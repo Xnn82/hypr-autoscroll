@@ -118,17 +118,13 @@ so a fork builds its own engine. Running it over an upstream install replaces
 that repository instead of updating it. Set
 `HYPR_AUTOSCROLL_REPOSITORY=<git-url>` to override the URL.
 
-Running setup again keeps a shortcut you chose earlier with `--shortcut`.
-Installs that still use the old `SUPER + A` default move to the new default,
-because `SUPER + A` clashes with Omarchy's own "Select all" binding. If you
-update only the bar widget (for example with `omarchy plugin update`), a
-one-time notification explains the new default; run setup again to switch.
-
-Running setup again keeps your existing settings. Pass `--fresh-settings` to
-move the old files aside as `*.old` first and start over with the default
-shortcut, tuning, startup choice, and icon preference; nothing is lost, so you
-can copy the old values back if needed. Review
-[`setup-omarchy.sh`](scripts/setup-omarchy.sh) before running it if desired.
+Running setup again keeps your existing shortcut and settings. Pass
+`--fresh-settings` to move the old files aside as `*.old` first and start over
+with defaults (nothing is lost, so you can copy old values back). If your
+install still uses the old `SUPER + A` default, setup moves it to the new
+default because `SUPER + A` clashes with Omarchy's own "Select all" binding.
+Review [`setup-omarchy.sh`](scripts/setup-omarchy.sh) before running it if
+desired.
 
 #### After Omarchy updates
 
@@ -168,15 +164,7 @@ the bar:
 The icon is dim while normal middle-click behavior is active and highlighted
 while autoscroll mode is enabled. The popup and shortcut stay synchronized.
 
-To remove the managed configuration and plugin:
-
-```bash
-git clone https://github.com/Xnn82/hypr-autoscroll
-cd hypr-autoscroll
-./scripts/setup-omarchy.sh --uninstall
-```
-
-This also removes the Quattro shell widget and its managed settings files.
+To remove it later, see [Uninstall](#uninstall).
 
 ### Manual hyprpm setup
 
