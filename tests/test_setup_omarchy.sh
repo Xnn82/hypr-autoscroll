@@ -59,7 +59,6 @@ case "${1:-}" in
         rm -f "${MOCK_STATE}/installed"
         ;;
     update)
-        [[ -e "${MOCK_STATE}/installed" ]] || exit 2
         ;;
     reload) ;;
     *) exit 2 ;;
@@ -304,6 +303,13 @@ write_headers "0.14.0"
 run_setup >/dev/null
 grep -Fxq 'hyprpm update -f' "$MOCK_LOG" ||
     fail "stale hyprpm headers were not refreshed"
+grep -Fxq 'hyprpm remove hypr-autoscroll' "$MOCK_LOG" ||
+    fail "stale-header recovery did not remove the old registration first"
+remove_line="$(grep -nFx 'hyprpm remove hypr-autoscroll' "$MOCK_LOG" | head -n1 | cut -d: -f1)"
+refresh_line="$(grep -nFx 'hyprpm update -f' "$MOCK_LOG" | head -n1 | cut -d: -f1)"
+add_line="$(grep -nF 'hyprpm add https://github.com/estebanhiram/hypr-autoscroll 0123456789abcdef0123456789abcdef01234567' "$MOCK_LOG" | head -n1 | cut -d: -f1)"
+[[ "$remove_line" -lt "$refresh_line" ]] || fail "stale headers were refreshed before unpinning the old registration"
+[[ "$refresh_line" -lt "$add_line" ]] || fail "pinned revision was not installed after the header refresh"
 ! grep -Fxq 'hyprpm update' "$MOCK_LOG" ||
     fail "plugin was rebuilt twice after a header refresh"
 

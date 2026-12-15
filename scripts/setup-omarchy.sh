@@ -379,21 +379,15 @@ cached_headers_abi_hash() {
 # When a distribution rebuilds the same Hyprland release against newer
 # libraries, the headers go stale and every plugin hyprpm builds is refused
 # with "Hyprland/header version mismatch". Refresh them when that happened.
-headers_refreshed=false
-refresh_stale_headers() {
+cached_headers_need_refresh() {
     local running_hash cached_hash
     running_hash="$(hyprctl version -j 2>/dev/null | jq -r '.abiHash // empty' 2>/dev/null || true)"
-    [[ -n "$running_hash" ]] || return 0
-    cached_hash="$(cached_headers_abi_hash)" || return 0
-    [[ "$cached_hash" != "$running_hash" ]] || return 0
+    [[ -n "$running_hash" ]] || return 1
+    cached_hash="$(cached_headers_abi_hash)" || return 1
+    [[ "$cached_hash" != "$running_hash" ]] || return 1
 
     printf "hyprpm's cached Hyprland headers are out of date (%s, running %s); refreshing them.\n" \
         "$cached_hash" "$running_hash"
-    if ! hyprpm update -f; then
-        hyprpm reload >/dev/null 2>&1 || true
-        fail "hyprpm could not refresh its Hyprland headers; run 'hyprpm update -f' and retry"
-    fi
-    headers_refreshed=true
 }
 
 repository_is_installed() {
@@ -493,21 +487,21 @@ done
 [[ "$PLUGIN_REV" =~ ^[0-9a-f]{40}$ ]] ||
     fail "HYPR_AUTOSCROLL_REV must be a full 40-character commit SHA"
 
-refresh_stale_headers
+stale_headers=false
+if cached_headers_need_refresh; then
+    stale_headers=true
+fi
 
 list_output="$(hyprpm list 2>/dev/null || true)"
-installed_url="$(installed_repository_url || true)"
 needs_reinstall=false
 if repository_is_installed "$list_output"; then
-    if [[ -n "$installed_url" && "$installed_url" != "$REPOSITORY_URL" ]]; then
-        needs_reinstall=true
-    else
-        # Always (re)install the pinned, reviewed commit.
-        needs_reinstall=true
-    fi
+    # Always (re)install the pinned, reviewed commit.
+    needs_reinstall=true
 fi
 
 if [[ "$needs_reinstall" == true ]]; then
+    # Remove before a header refresh so a global hyprpm update cannot rebuild an
+    # old (possibly unpinned) registration from its mutable branch.
     if plugin_is_enabled "$list_output"; then
         hyprpm disable "$PLUGIN_NAME"
     fi
@@ -516,18 +510,20 @@ if [[ "$needs_reinstall" == true ]]; then
     list_output=""
 fi
 
+if [[ "$stale_headers" == true ]]; then
+    if ! hyprpm update -f; then
+        hyprpm reload >/dev/null 2>&1 || true
+        fail "hyprpm could not refresh its Hyprland headers; run 'hyprpm update -f' and retry"
+    fi
+    list_output="$(hyprpm list 2>/dev/null || true)"
+fi
+
 if ! repository_is_installed "$list_output"; then
     if ! hyprpm add "$REPOSITORY_URL" "$PLUGIN_REV"; then
         fail "hyprpm could not install the plugin at ${PLUGIN_REV}; run 'hyprpm update' and retry"
     fi
     hyprpm enable "$PLUGIN_NAME"
 else
-    # A forced header refresh already rebuilt the installed plugin.
-    if [[ "$headers_refreshed" == false ]] && ! hyprpm update; then
-        hyprpm reload >/dev/null 2>&1 || true
-        fail "hyprpm could not update the installed plugin; fix its cache permissions and retry"
-    fi
-
     list_output="$(hyprpm list 2>/dev/null || true)"
     if ! plugin_is_enabled "$list_output"; then
         hyprpm enable "$PLUGIN_NAME"
