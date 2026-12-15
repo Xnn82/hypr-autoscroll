@@ -249,24 +249,24 @@ Panel {
   // Tells people still on the old SUPER + A toggle about the new default, once.
   Process {
     id: shortcutNoticeProc
-    command: ["bash", root.shortcutNoticeScript]
+    command: ["timeout", "5s", "bash", root.shortcutNoticeScript]
   }
 
   Process {
     id: statusProc
-    command: ["hyprctl", "-j", "hypr-autoscroll"]
+    command: ["timeout", "2s", "hyprctl", "-j", "hypr-autoscroll"]
     stdout: StdioCollector {
       waitForEnd: true
-      onStreamFinished: root.applyStatus(text)
+      onStreamFinished: root.applyStatus(text.length > 65536 ? text.slice(0, 65536) : text)
     }
   }
 
   Process {
     id: tuningProc
-    command: ["bash", root.tuningScript]
+    command: ["timeout", "2s", "bash", root.tuningScript]
     stdout: StdioCollector {
       waitForEnd: true
-      onStreamFinished: root.applyTuning(text)
+      onStreamFinished: root.applyTuning(text.length > 65536 ? text.slice(0, 65536) : text)
     }
   }
 

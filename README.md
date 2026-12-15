@@ -114,9 +114,10 @@ conflicting shortcuts or unmanaged configuration, and updates an existing
 hyprpm installation when run again.
 
 Setup installs the hyprpm plugin from the repository this checkout came from,
-so a fork builds its own engine. Running it over an upstream install replaces
-that repository instead of updating it. Set
-`HYPR_AUTOSCROLL_REPOSITORY=<git-url>` to override the URL.
+pinned to that checkout's commit, so a fork builds its own engine and the build
+matches the code you reviewed. Running it over an upstream install replaces that
+repository instead of updating it. Set `HYPR_AUTOSCROLL_REPOSITORY=<git-url>`
+and optionally `HYPR_AUTOSCROLL_REV=<full-commit-sha>` to override the source.
 
 Running setup again keeps your existing shortcut and settings. Pass
 `--fresh-settings` to move the old files aside as `*.old` first and start over

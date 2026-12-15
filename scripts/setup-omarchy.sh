@@ -3,16 +3,31 @@
 set -euo pipefail
 
 # Prefer the repository this checkout came from, so a fork installs its own
-# hyprpm build instead of the upstream one. HYPR_AUTOSCROLL_REPOSITORY still
-# wins when set explicitly.
+# hyprpm build instead of the upstream one. HYPR_AUTOSCROLL_REPOSITORY/REV still
+# win when set explicitly.
+project_root() {
+    cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd
+}
+
 default_repository_url() {
-    local project_root
-    project_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
-    git -C "$project_root" remote get-url origin 2>/dev/null ||
+    git -C "$(project_root)" remote get-url origin 2>/dev/null ||
         printf '%s\n' "https://github.com/Xnn82/hypr-autoscroll"
 }
 
+default_repository_rev() {
+    git -C "$(project_root)" rev-parse HEAD 2>/dev/null || true
+}
+
 readonly REPOSITORY_URL="${HYPR_AUTOSCROLL_REPOSITORY:-$(default_repository_url)}"
+if [[ -n "${HYPR_AUTOSCROLL_REV:-}" ]]; then
+    readonly PLUGIN_REV="$HYPR_AUTOSCROLL_REV"
+elif [[ -n "${HYPR_AUTOSCROLL_REPOSITORY:-}" ]]; then
+    # An explicit repository override is caller-controlled; don't pin it to this
+    # checkout's commit.
+    readonly PLUGIN_REV=""
+else
+    readonly PLUGIN_REV="$(default_repository_rev)"
+fi
 readonly PLUGIN_NAME="hypr-autoscroll"
 readonly SHELL_PLUGIN_ID="io.github.xnn82.hypr-autoscroll"
 readonly MINIMUM_OMARCHY_MAJOR=4
@@ -469,8 +484,17 @@ refresh_stale_headers
 
 list_output="$(hyprpm list 2>/dev/null || true)"
 installed_url="$(installed_repository_url || true)"
-if [[ -n "$installed_url" && "$installed_url" != "$REPOSITORY_URL" ]] &&
-    repository_is_installed "$list_output"; then
+needs_reinstall=false
+if repository_is_installed "$list_output"; then
+    if [[ -n "$installed_url" && "$installed_url" != "$REPOSITORY_URL" ]]; then
+        needs_reinstall=true
+    elif [[ -n "${PLUGIN_REV:-}" ]]; then
+        # Pin the reviewed commit when a revision is known.
+        needs_reinstall=true
+    fi
+fi
+
+if [[ "$needs_reinstall" == true ]]; then
     if plugin_is_enabled "$list_output"; then
         hyprpm disable "$PLUGIN_NAME"
     fi
@@ -480,8 +504,14 @@ if [[ -n "$installed_url" && "$installed_url" != "$REPOSITORY_URL" ]] &&
 fi
 
 if ! repository_is_installed "$list_output"; then
-    if ! hyprpm add "$REPOSITORY_URL"; then
-        fail "hyprpm could not install the plugin; run 'hyprpm update' and retry"
+    if [[ -n "${PLUGIN_REV:-}" ]]; then
+        if ! hyprpm add "$REPOSITORY_URL" "$PLUGIN_REV"; then
+            fail "hyprpm could not install the plugin; run 'hyprpm update' and retry"
+        fi
+    else
+        if ! hyprpm add "$REPOSITORY_URL"; then
+            fail "hyprpm could not install the plugin; run 'hyprpm update' and retry"
+        fi
     fi
     hyprpm enable "$PLUGIN_NAME"
 else
