@@ -114,10 +114,12 @@ conflicting shortcuts or unmanaged configuration, and updates an existing
 hyprpm installation when run again.
 
 Setup installs the hyprpm plugin from the repository this checkout came from,
-pinned to that checkout's commit, so a fork builds its own engine and the build
-matches the code you reviewed. Running it over an upstream install replaces that
-repository instead of updating it. Set `HYPR_AUTOSCROLL_REPOSITORY=<git-url>`
-and optionally `HYPR_AUTOSCROLL_REV=<full-commit-sha>` to override the source.
+pinned to that checkout's full commit SHA, so a fork builds its own engine and
+the build matches the code you reviewed. If a verified revision cannot be
+determined, setup stops and asks you to run it from a git checkout or pass
+`HYPR_AUTOSCROLL_REV=<full-commit-sha>` (and `HYPR_AUTOSCROLL_REPOSITORY=<git-url>`
+when installing from another repository). Running it over an upstream install
+replaces that repository instead of updating it.
 
 Running setup again keeps your existing shortcut and settings. Pass
 `--fresh-settings` to move the old files aside as `*.old` first and start over
@@ -130,16 +132,20 @@ desired.
 #### After Omarchy updates
 
 `omarchy update` does not rebuild hyprpm plugins. When it updates Hyprland, the
-plugin stays unloaded until you rebuild it, which needs `sudo`:
+plugin stays unloaded until you rebuild it. Re-run the setup script from your
+checkout (it rebuilds the pinned revision and asks for `sudo` when needed):
 
 ```bash
-hyprpm update && hyprpm reload
+./scripts/setup-omarchy.sh
 ```
+
+If you no longer have the checkout, clone the repository again and run the same
+command from it.
 
 At login, the setup's startup hook checks that the plugin actually loaded. If
 it did not, a notification says why; click it (or its "Rebuild now" button) to
-open a terminal that runs the rebuild and asks for your password. Installs set
-up before this check existed get it the next time setup runs.
+open a terminal that runs setup for you. Installs set up before this check
+existed get it the next time setup runs.
 
 #### Quattro bar widget
 
@@ -169,8 +175,11 @@ To remove it later, see [Uninstall](#uninstall).
 
 ### Manual hyprpm setup
 
+Pin the commit you intend to build (replace `<full-commit-sha>` with a full
+40-character SHA from this repository):
+
 ```bash
-hyprpm add https://github.com/Xnn82/hypr-autoscroll
+hyprpm add https://github.com/Xnn82/hypr-autoscroll <full-commit-sha>
 hyprpm enable hypr-autoscroll
 hyprpm reload
 ```
@@ -498,11 +507,11 @@ command -v hyprpm || omarchy pkg add hyprpm
 ```
 
 If `hyprpm add` reports that its headers are outdated, refresh its cache and
-retry:
+retry with the commit you intend to build:
 
 ```bash
 hyprpm update
-hyprpm add https://github.com/Xnn82/hypr-autoscroll
+hyprpm add https://github.com/Xnn82/hypr-autoscroll <full-commit-sha>
 ```
 
 If Hyprland shows `[hypr-autoscroll] Hyprland/header version mismatch`, or
@@ -529,6 +538,10 @@ plugins:
 hyprpm update -f
 hyprpm reload
 ```
+
+If you manage the plugin with hyprpm yourself (not the setup script), rebuild a
+pinned revision with `hyprpm add https://github.com/Xnn82/hypr-autoscroll <full-commit-sha>`
+after removing the old one.
 
 List loaded plugins:
 

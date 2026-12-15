@@ -15,7 +15,8 @@ readonly TUNING_FILE="${CONFIG_ROOT}/autoscroll-tuning"
 readonly SENSITIVITY_FILE="${CONFIG_ROOT}/autoscroll-sensitivity"
 readonly STATE_DIR="${XDG_STATE_HOME:-${HOME}/.local/state}/hypr-autoscroll"
 readonly LAST_MODE_FILE="${STATE_DIR}/last-mode"
-readonly REBUILD_COMMAND="hyprpm update && hyprpm reload"
+readonly SCRIPT_DIR="$(cd -- "${BASH_SOURCE[0]%/*}" && pwd)"
+readonly REBUILD_COMMAND="bash '${SCRIPT_DIR}/setup-omarchy.sh'"
 
 read_setting() {
     local file="$1" key="$2" fallback="$3" value=""

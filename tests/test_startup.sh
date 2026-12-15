@@ -100,8 +100,7 @@ if run_startup "$path" 0 "✖ headers are not up-to-date, please run hyprpm upda
     fail "reported success when the plugin did not load"
 fi
 grep -Fq 'needs a rebuild' "$NOTIFY_LOG" || fail "did not explain that Hyprland was updated"
-grep -Fq 'hyprpm update &amp;&amp; hyprpm reload' "$NOTIFY_LOG" ||
-    fail "did not give the markup-escaped rebuild command"
+grep -Fq 'setup-omarchy.sh' "$NOTIFY_LOG" || fail "did not give the rebuild command"
 grep -Fq -- '--action=default=' "$NOTIFY_LOG" || fail "clicking the notification does nothing"
 [[ ! -s "$HYPRCTL_LOG" ]] || fail "sent plugin commands while it was unloaded"
 [[ ! -s "$TERMINAL_LOG" ]] || fail "opened a terminal although the notification was dismissed"
@@ -109,8 +108,8 @@ grep -Fq -- '--action=default=' "$NOTIFY_LOG" || fail "clicking the notification
 # Clicking the notification, or its button, runs the rebuild in a terminal.
 for action in default rebuild; do
     run_startup "$path" 0 "✖ headers are not up-to-date" "$action" || true
-    grep -Fxq 'hyprpm update && hyprpm reload' "$TERMINAL_LOG" ||
-        fail "the ${action} action did not open a terminal running the rebuild"
+    grep -Fq 'setup-omarchy.sh' "$TERMINAL_LOG" ||
+        fail "the ${action} action did not open a terminal running setup"
 done
 
 # Some other load failure.
@@ -130,8 +129,11 @@ if run_startup "$restricted_bin" 0 ""; then
     fail "reported success without hyprpm"
 fi
 grep -Fq 'omarchy pkg add hyprpm' "$NOTIFY_LOG" || fail "did not suggest installing hyprpm"
+grep -Fq 'setup-omarchy.sh' "$NOTIFY_LOG" || fail "did not suggest running setup after install"
 run_startup "$restricted_bin" 0 "" default || true
-grep -Fxq 'omarchy pkg add hyprpm && hyprpm update && hyprpm reload' "$TERMINAL_LOG" ||
+grep -Fq 'omarchy pkg add hyprpm &&' "$TERMINAL_LOG" ||
     fail "clicking did not install hyprpm and rebuild in a terminal"
+grep -Fq 'setup-omarchy.sh' "$TERMINAL_LOG" ||
+    fail "clicking did not run setup after installing hyprpm"
 
 printf 'Startup tests passed\n'

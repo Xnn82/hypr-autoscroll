@@ -6,24 +6,32 @@ set -euo pipefail
 # hyprpm build instead of the upstream one. HYPR_AUTOSCROLL_REPOSITORY/REV still
 # win when set explicitly.
 project_root() {
-    cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd
+    local script_dir
+    script_dir="$(cd -- "${BASH_SOURCE[0]%/*}" && pwd)"
+    cd -- "${script_dir}/.." && pwd
 }
 
 default_repository_url() {
-    git -C "$(project_root)" remote get-url origin 2>/dev/null ||
+    local root
+    root="$(project_root 2>/dev/null)" || {
+        printf '%s\n' "https://github.com/Xnn82/hypr-autoscroll"
+        return 0
+    }
+    git -C "$root" remote get-url origin 2>/dev/null ||
         printf '%s\n' "https://github.com/Xnn82/hypr-autoscroll"
 }
 
 default_repository_rev() {
-    git -C "$(project_root)" rev-parse HEAD 2>/dev/null || true
+    local root
+    root="$(project_root 2>/dev/null)" || return 0
+    git -C "$root" rev-parse HEAD 2>/dev/null || true
 }
 
 readonly REPOSITORY_URL="${HYPR_AUTOSCROLL_REPOSITORY:-$(default_repository_url)}"
 if [[ -n "${HYPR_AUTOSCROLL_REV:-}" ]]; then
     readonly PLUGIN_REV="$HYPR_AUTOSCROLL_REV"
 elif [[ -n "${HYPR_AUTOSCROLL_REPOSITORY:-}" ]]; then
-    # An explicit repository override is caller-controlled; don't pin it to this
-    # checkout's commit.
+    # An explicit repository override must also supply the commit to build.
     readonly PLUGIN_REV=""
 else
     readonly PLUGIN_REV="$(default_repository_rev)"
@@ -480,6 +488,11 @@ for candidate in "${CONFIG_ROOT}"/*.lua; do
     fi
 done
 
+[[ -n "${PLUGIN_REV:-}" ]] ||
+    fail "could not determine the hypr-autoscroll commit to build. Run setup from a git checkout, or set HYPR_AUTOSCROLL_REV=<full-commit-sha> (with HYPR_AUTOSCROLL_REPOSITORY if needed)."
+[[ "$PLUGIN_REV" =~ ^[0-9a-f]{40}$ ]] ||
+    fail "HYPR_AUTOSCROLL_REV must be a full 40-character commit SHA"
+
 refresh_stale_headers
 
 list_output="$(hyprpm list 2>/dev/null || true)"
@@ -488,8 +501,8 @@ needs_reinstall=false
 if repository_is_installed "$list_output"; then
     if [[ -n "$installed_url" && "$installed_url" != "$REPOSITORY_URL" ]]; then
         needs_reinstall=true
-    elif [[ -n "${PLUGIN_REV:-}" ]]; then
-        # Pin the reviewed commit when a revision is known.
+    else
+        # Always (re)install the pinned, reviewed commit.
         needs_reinstall=true
     fi
 fi
@@ -504,14 +517,8 @@ if [[ "$needs_reinstall" == true ]]; then
 fi
 
 if ! repository_is_installed "$list_output"; then
-    if [[ -n "${PLUGIN_REV:-}" ]]; then
-        if ! hyprpm add "$REPOSITORY_URL" "$PLUGIN_REV"; then
-            fail "hyprpm could not install the plugin; run 'hyprpm update' and retry"
-        fi
-    else
-        if ! hyprpm add "$REPOSITORY_URL"; then
-            fail "hyprpm could not install the plugin; run 'hyprpm update' and retry"
-        fi
+    if ! hyprpm add "$REPOSITORY_URL" "$PLUGIN_REV"; then
+        fail "hyprpm could not install the plugin at ${PLUGIN_REV}; run 'hyprpm update' and retry"
     fi
     hyprpm enable "$PLUGIN_NAME"
 else

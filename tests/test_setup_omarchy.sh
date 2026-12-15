@@ -153,6 +153,7 @@ run_setup() {
         MOCK_OMARCHY_VERSION="${MOCK_OMARCHY_VERSION:-4.0.2-1}" \
         HYPR_AUTOSCROLL_HYPRPM_CACHE="${TEST_ROOT}/hyprpm-cache" \
         HYPR_AUTOSCROLL_REPOSITORY="https://github.com/estebanhiram/hypr-autoscroll" \
+        HYPR_AUTOSCROLL_REV="0123456789abcdef0123456789abcdef01234567" \
         bash "$PROJECT_ROOT/scripts/setup-omarchy.sh" "$@" </dev/null
 }
 
@@ -218,8 +219,10 @@ grep -Fq 'acceleration = autoscroll_acceleration' "$module" ||
     fail "plugin was not installed and enabled"
 [[ -e "$MOCK_STATE/shell-installed" && -e "$MOCK_STATE/shell-enabled" ]] ||
     fail "Quattro shell widget was not installed and enabled"
-grep -Fq 'hyprpm add https://github.com/estebanhiram/hypr-autoscroll' "$MOCK_LOG" ||
-    fail "canonical GitHub repository was not installed"
+grep -Fq 'hyprpm add https://github.com/estebanhiram/hypr-autoscroll ' "$MOCK_LOG" ||
+    fail "canonical GitHub repository was not installed with a pinned revision"
+add_rev="$(grep -F 'hyprpm add https://github.com/estebanhiram/hypr-autoscroll' "$MOCK_LOG" | head -n1 | awk '{print $NF}')"
+[[ "$add_rev" =~ ^[0-9a-f]{40}$ ]] || fail "hyprpm add did not use a full commit SHA"
 
 run_setup --shortcut "SUPER + ALT + S"
 
@@ -227,12 +230,14 @@ grep -Fq 'local autoscroll_shortcut = "SUPER + ALT + S"' "$module" ||
     fail "rerun did not update shortcut"
 [[ "$(grep -Fxc 'require("hypr.autoscroll")' "$main_config")" -eq 1 ]] ||
     fail "rerun duplicated module require"
-[[ "$(grep -Fc 'hyprpm add ' "$MOCK_LOG")" -eq 1 ]] ||
-    fail "rerun attempted to add repository again"
-[[ "$(grep -Fc 'hyprpm enable ' "$MOCK_LOG")" -eq 1 ]] ||
-    fail "rerun attempted to enable plugin again"
-[[ "$(grep -Fc 'hyprpm update' "$MOCK_LOG")" -eq 1 ]] ||
-    fail "rerun did not update the installed plugin"
+[[ "$(grep -Fc 'hyprpm add ' "$MOCK_LOG")" -eq 2 ]] ||
+    fail "rerun did not reinstall the pinned repository revision"
+[[ "$(grep -Fc 'hyprpm remove hypr-autoscroll' "$MOCK_LOG")" -ge 1 ]] ||
+    fail "rerun did not replace the installed plugin"
+[[ "$(grep -Fc 'hyprpm enable ' "$MOCK_LOG")" -eq 2 ]] ||
+    fail "rerun did not re-enable the pinned plugin"
+[[ "$(grep -Fc 'hyprpm update' "$MOCK_LOG")" -eq 0 ]] ||
+    fail "rerun should reinstall the pinned revision instead of floating update"
 [[ "$(grep -Fc 'omarchy plugin add ' "$MOCK_LOG")" -eq 1 ]] ||
     fail "rerun attempted to add shell plugin again"
 [[ "$(grep -Fc 'omarchy plugin update ' "$MOCK_LOG")" -eq 1 ]] ||
@@ -307,8 +312,10 @@ write_headers "0.15.1"
 run_setup >/dev/null
 ! grep -Fq 'hyprpm update -f' "$MOCK_LOG" ||
     fail "up-to-date hyprpm headers were refreshed"
-grep -Fxq 'hyprpm update' "$MOCK_LOG" ||
-    fail "installed plugin was not updated"
+grep -Fq 'hyprpm add https://github.com/estebanhiram/hypr-autoscroll 0123456789abcdef0123456789abcdef01234567' "$MOCK_LOG" ||
+    fail "pinned plugin revision was not reinstalled"
+! grep -Fxq 'hyprpm update' "$MOCK_LOG" ||
+    fail "pinned install should not float via hyprpm update"
 rm -f "$MOCK_STATE/abi"
 
 cat >"$MOCK_STATE/binds.json" <<'EOF'
@@ -337,8 +344,10 @@ printf "[repository]\nurl = 'https://github.com/old/hypr-autoscroll'\n" >"$repo_
 run_setup >/dev/null
 grep -Fxq 'hyprpm remove hypr-autoscroll' "$MOCK_LOG" ||
     fail "the old repository URL was not removed"
-grep -Fxq 'hyprpm add https://github.com/estebanhiram/hypr-autoscroll' "$MOCK_LOG" ||
+grep -Fq 'hyprpm add https://github.com/estebanhiram/hypr-autoscroll ' "$MOCK_LOG" ||
     fail "the checkout's repository URL was not installed"
+add_rev="$(grep -F 'hyprpm add https://github.com/estebanhiram/hypr-autoscroll ' "$MOCK_LOG" | tail -n1 | awk '{print $NF}')"
+[[ "$add_rev" =~ ^[0-9a-f]{40}$ ]] || fail "switched repository was not pinned to a commit"
 ! grep -Fq 'hyprpm update' "$MOCK_LOG" ||
     fail "the old repository was updated instead of replaced"
 rm -f "$repo_state"
